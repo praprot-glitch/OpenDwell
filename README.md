@@ -1,0 +1,57 @@
+# Open Dwell
+
+Open Dwell is a free, independent mouse-only accessibility application for 64-bit Windows. Hold the pointer still to click. The compact always-on-top toolbar offers Left, Right, Double, Drag, Release, an on-screen keyboard shortcut, settings, and ON/OFF. No keyboard shortcut is required to operate it.
+
+**Signing status: preparation only. SignPath Foundation has not approved this project, and this source package contains no signed release.**
+
+![Open Dwell icon](assets/icon-preview.png)
+
+## Features
+
+- Adjustable dwell time in seconds and movement tolerance.
+- One click per target until pointer movement, with optional repeating.
+- One-use click modes or locked Right, Double and Drag modes; Left unlocks.
+- Five progress-circle colors and optional sound.
+- Windows OSK shortcut and native progress animation over eligible OSK keys.
+- Remembered toolbar position; horizontal layout at the top or bottom.
+- Cursor recovery after normal exit or a detected parent-process failure.
+
+Compatibility varies. Some games and protected applications reject simulated input or hide desktop overlays. Administrator permission or signing does not guarantee control of every application. The optional UIAccess build needs a trusted signature and protected installation; its OSK/game compatibility remains to be tested after signing. This project is not affiliated with Smartbox or Norton.
+
+## Download and installation
+
+The public repository is [praprot-glitch/OpenDwell](https://github.com/praprot-glitch/OpenDwell), owned by the GitHub account [@praprot-glitch](https://github.com/praprot-glitch). Its default branch is `main`. The source is provided here for public review.
+
+The [release index](https://github.com/praprot-glitch/OpenDwell/releases) is the intended location for future downloads. No public binary release or signed download is currently provided by this project.
+
+Read [installation and uninstallation](docs/INSTALLATION.md). Use one dwell-clicking application at a time. Open Dwell starts with clicking OFF.
+
+## Build from source
+
+Use 64-bit Windows with .NET Framework 4.8 and PowerShell 7 or Windows PowerShell 5.1. No NuGet packages or downloaded compiler are required. The compiler and references come from Windows' installed .NET Framework.
+
+```powershell
+./scripts/Build.ps1 -OutputDirectory dist
+./scripts/Verify-Release.ps1 -Path dist
+./scripts/Test.ps1 -BuildDirectory dist
+```
+
+The build produces two unsigned AMD64 executables with matching `Open Dwell` product metadata and a version from [VERSION](VERSION). It does not install or run the application. The legacy framework compiler may embed differing PE timestamps; this is a source-controlled build with verifiable CI origin, not a byte-for-byte reproducibility claim.
+
+For an approved signing workflow, `Build.ps1 -UiAccess` generates the main executable's UIAccess manifest in a separate output directory. Do not launch an unsigned UIAccess build. The startup helper remains `asInvoker` with UIAccess disabled; it requests ordinary administrator consent when launching the main app.
+
+Automated tests use fake input senders and private cursor resources. They do not operate desktop apps, inject live clicks, or validate protected-app compatibility. Interactive tests are documented in the [release checklist](docs/RELEASE_CHECKLIST.md).
+
+## Code signing policy
+
+See [CODE_SIGNING.md](CODE_SIGNING.md) for the draft policy, signing status, maintainer roles, required approvals, and conditional attribution. See [SignPath setup](docs/signpath-quickstart.md) and the [application draft](docs/application.md) for the remaining human/account steps. Each signing request and published release must be reviewed by the assigned maintainer. The prepared workflow never publishes a GitHub Release automatically.
+
+## Privacy and support
+
+Open Dwell stores preferences and recovery data locally; optional diagnostic logs can contain pointer and process metadata. Read [PRIVACY.md](PRIVACY.md) before sharing logs. The application has no built-in telemetry, network update check or account system. GitHub/SignPath services have their own policies when used by maintainers or visitors.
+
+Use the [repository issue tracker](https://github.com/praprot-glitch/OpenDwell/issues) for ordinary bugs and follow [SECURITY.md](SECURITY.md) for sensitive reports. A private security contact remains unassigned. Do not include passwords, certificate private keys, or personal screenshots in issues.
+
+## License and origin
+
+The application, launcher, build scripts and project-created icon are provided under [MIT](LICENSE.txt). The icon generator is in [tools/CreateOpenDwellIcon.cs](tools/CreateOpenDwellIcon.cs). Runtime dependencies are Windows and Microsoft .NET Framework system libraries. No Smartbox binaries, signing identities or proprietary source are included. See [contribution guidance](CONTRIBUTING.md).

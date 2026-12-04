@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Configure this in SignPath after project approval. It is not approval itself. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <!-- actions/upload-artifact v4 wraps the flat dist directory in this ZIP. -->
+  <zip-file>
+    <pe-file path="OpenDwell.exe"
+             product-name="Open Dwell"
+             product-version="${version}"
+             file-version="${version}">
+      <authenticode-sign hash-algorithm="sha256" />
+    </pe-file>
+    <pe-file path="OpenDwell-Startup.exe"
+             product-name="Open Dwell"
+             product-version="${version}"
+             file-version="${version}">
+      <authenticode-sign hash-algorithm="sha256" />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>
+

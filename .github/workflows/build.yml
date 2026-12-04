@@ -1,0 +1,61 @@
+name: Build and verify
+
+"on":
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.variant }})
+    runs-on: windows-2022
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [administrator, uiaccess]
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, verified 2026-12-04
+        with:
+          persist-credentials: false
+
+      - name: Build from source
+        shell: pwsh
+        env:
+          BUILD_VARIANT: ${{ matrix.variant }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:BUILD_VARIANT -eq 'uiaccess') {
+            .\scripts\Build.ps1 -OutputDirectory dist -UiAccess
+          } else {
+            .\scripts\Build.ps1 -OutputDirectory dist
+          }
+
+      - name: Run private and pure checks
+        shell: pwsh
+        run: .\scripts\Test.ps1 -BuildDirectory dist
+
+      - name: Verify release metadata and manifest
+        shell: pwsh
+        env:
+          BUILD_VARIANT: ${{ matrix.variant }}
+        run: |
+          if ($env:BUILD_VARIANT -eq 'uiaccess') {
+            .\scripts\Verify-Release.ps1 -Path dist -RequireUIAccess
+          } else {
+            .\scripts\Verify-Release.ps1 -Path dist
+          }
+
+      - name: Store unsigned review artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4, verified 2026-12-04
+        with:
+          name: OpenDwell-unsigned-${{ matrix.variant }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
