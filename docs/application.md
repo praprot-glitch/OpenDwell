@@ -66,7 +66,7 @@ Build instructions: [Build from source](https://github.com/praprot-glitch/OpenDw
 
 Build workflow and CI provider: GitHub Actions, [build workflow](https://github.com/praprot-glitch/OpenDwell/blob/main/.github/workflows/build.yml), provided for public review. A verified successful public run remains pending.
 
-Successful public build and validation evidence: `BUILD_RUN_URL_AND_RESULTS`
+Successful public build and validation evidence: https://github.com/praprot-glitch/OpenDwell/actions/runs/47446715090 for source commit `32268380cf006bc82b51e64dc2ed2707940211af`. Both administrator and optional UIAccess source builds passed compilation, private/pure tests, metadata/manifest verification, and unsigned artifact upload. These checks do not prove signed/installed UIAccess or protected-application compatibility.
 
 Proposed signing artifacts: `OpenDwell.exe` (main application and same-binary cursor-recovery child) and `OpenDwell-Startup.exe` (optional sign-in launcher). The uploaded archive also includes unsigned license, privacy, installation, signing-policy, security and release-review documentation.
 

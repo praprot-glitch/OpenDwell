@@ -17,7 +17,7 @@ The test script loads assemblies and private cursor resources without launching 
 ## Still required before an application/publication
 
 - Repository owner: the GitHub account `praprot-glitch`. Assign a consenting reviewer, release approver, and private support/security contacts; complete the remaining identity/evidence fields.
-- Complete the approved initial source publication, then establish a real release/download page and successful public CI run.
+- The approved initial source publication is complete: 31 project files on `main`. Establish a real public binary release/download page before claiming a released signed application.
 - Review asset/source ownership, license notices, signing policy, privacy policy, installation/removal instructions and application draft.
 - Provide truthful maintenance/community/reputation evidence. A new project may not qualify for Foundation signing.
 - The owner submits the actual application and responds to the Foundation's review. Approval and review time are not promised.
@@ -30,3 +30,9 @@ The test script loads assemblies and private cursor resources without launching 
 - Have the user manually test protected-application compatibility. UIAccess and signing do not guarantee that another program accepts simulated input or stops scanning software.
 
 Repository creation and initial source publication are separate from service approval. No SignPath application has been submitted, no signing service/account has been configured, and no signed binary release is claimed here.
+
+## Verified public source build
+
+Source commit: `32268380cf006bc82b51e64dc2ed2707940211af`.
+GitHub run: https://github.com/praprot-glitch/OpenDwell/actions/runs/47446715090 .
+Both administrator and optional UIAccess jobs completed successfully. Artifacts remain unsigned review builds. SignPath signing has not run, and its application remains unsubmitted.
