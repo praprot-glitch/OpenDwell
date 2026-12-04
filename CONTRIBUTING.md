@@ -1,6 +1,6 @@
 # Contributing
 
-The public repository is [praprot-glitch/OpenDwell](https://github.com/praprot-glitch/OpenDwell), owned by the GitHub account [@praprot-glitch](https://github.com/praprot-glitch). The source is provided here for public review. The reviewer, release approver, and private support contacts remain unassigned. Before opening the project to contributions, the owner must complete the roles in [CODE_SIGNING.md](CODE_SIGNING.md) and the remaining contact placeholders.
+The public repository is [praprot-glitch/OpenDwell](https://github.com/praprot-glitch/OpenDwell), owned by the GitHub account [@praprot-glitch](https://github.com/praprot-glitch). The source is provided here for public review. That account is the sole maintainer and release approver, using self-review; no independent reviewer is assigned. Private support contacts remain unassigned. Before opening the project to contributions, complete the remaining contact fields and provider/account checks in [CODE_SIGNING.md](CODE_SIGNING.md).
 
 ## Scope
 

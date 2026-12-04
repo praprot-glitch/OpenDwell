@@ -2,7 +2,9 @@
 
 **Not submitted. Not approved.** Replace every uppercase placeholder with a true value and remove editorial notes before using this text. This is not a representation that the live application form has these exact fields.
 
-The source is provided on default branch `main` for public review. The document/workflow links below identify the source and policies in this repository. No successful public build run, binary release, or SignPath approval is established by these links.
+The source was first published on 2026-12-05 and is provided on default branch `main` for public review. A successful public source build is linked below. The project is new and has no public binary release, established community reputation, or SignPath approval.
+
+This file is public. Supply any private application name and email directly in the Foundation's form; do not put them in this document. The public GitHub account's sole-maintainer and approver roles are declared below; provider acceptance and account configuration remain pending.
 
 ## Project
 
@@ -32,31 +34,31 @@ Issue tracker: [GitHub issues](https://github.com/praprot-glitch/OpenDwell/issue
 
 Repository owner: GitHub account [@praprot-glitch](https://github.com/praprot-glitch). This identifies the repository account, not a legal name or source author.
 
-Source author/maintainer assignment: **not confirmed in this draft**.
+Source maintainer: [@praprot-glitch](https://github.com/praprot-glitch), confirmed as the project's sole maintainer.
 
 Owner contact: `OWNER_CONTACT` — unassigned.
 
-Reviewer: `REVIEWER`, `REVIEWER_PROFILE_URL`
+Review arrangement: self-review by [@praprot-glitch](https://github.com/praprot-glitch). **No independent reviewer is assigned.**
 
-Release approver: `APPROVER`, `APPROVER_PROFILE_URL`
+Release approver: [@praprot-glitch](https://github.com/praprot-glitch). Signing-service permissions have not been configured.
 
 Repository ownership evidence: [the public repository](https://github.com/praprot-glitch/OpenDwell) has been created in the `praprot-glitch` account. This is not a statement that SignPath has verified ownership or identity.
 
-MFA and role setup evidence: `MFA_AND_ROLES_STATUS`
+MFA status: **Not verified** for repository or SignPath account access. The maintainer/approver roles are declared here; service configuration and provider permission setup remain pending.
 
-If the same person will fill several roles, explain the arrangement truthfully here: `ROLE_OVERLAP_EXPLANATION`. Do not claim independent review unless it happened.
+Role overlap: one maintainer self-reviews the work and would manually approve signing requests. This single-person self-review/self-approval arrangement is subject to the Foundation's acceptance. It is not independent review, and no production signing request or service approval is claimed.
 
 ## Release and community evidence
 
-First public release: `FIRST_PUBLIC_RELEASE_URL_AND_DATE`
+First public source publication: 2026-12-05, in [praprot-glitch/OpenDwell](https://github.com/praprot-glitch/OpenDwell). This was source publication, not a binary release.
 
-Latest maintained release: `LATEST_RELEASE_URL_AND_VERSION`
+First/latest public binary release: **None.** No release tag, versioned binary download, or signed release is claimed. The prepared source version is `1.0.0`, with executable file/product metadata `1.0.0.0`.
 
-User/community or other verifiable reputation evidence: `REPUTATION_EVIDENCE`
+User/community or other verifiable reputation evidence: **None established for this new project.** No adoption statistics, community endorsements, or prior public release history are claimed.
 
-Recent maintenance and reviewed changes: `MAINTENANCE_EVIDENCE`
+Recent source/build evidence: [source commit `2cc7a51726f633ec43bc3fb3f1ba139cdd1f9354`](https://github.com/praprot-glitch/OpenDwell/commit/2cc7a51726f633ec43bc3fb3f1ba139cdd1f9354) and the successful CI run below. No independent maintainer-review history is claimed by these links.
 
-If the project is new, say so plainly. Leave no fabricated adoption statistics or history in the request.
+The unsigned CI artifacts are review candidates, not a public binary release or evidence that the Foundation's released-software criterion has been met.
 
 ## Build and signing plan
 
@@ -64,9 +66,9 @@ The project plans to build Windows artifacts from its public source and declared
 
 Build instructions: [Build from source](https://github.com/praprot-glitch/OpenDwell#build-from-source).
 
-Build workflow and CI provider: GitHub Actions, [build workflow](https://github.com/praprot-glitch/OpenDwell/blob/main/.github/workflows/build.yml), provided for public review. A verified successful public run remains pending.
+Build workflow and CI provider: GitHub Actions, [Build and verify workflow](https://github.com/praprot-glitch/OpenDwell/blob/main/.github/workflows/build.yml), with separate administrator and optional UIAccess build jobs.
 
-Successful public build and validation evidence: https://github.com/praprot-glitch/OpenDwell/actions/runs/47446715090 for source commit `32268380cf006bc82b51e64dc2ed2707940211af`. Both administrator and optional UIAccess source builds passed compilation, private/pure tests, metadata/manifest verification, and unsigned artifact upload. These checks do not prove signed/installed UIAccess or protected-application compatibility.
+Latest verified public build and validation evidence: [successful run `47447181722`](https://github.com/praprot-glitch/OpenDwell/actions/runs/47447181722) for source commit `2cc7a51726f633ec43bc3fb3f1ba139cdd1f9354`. Both administrator and optional UIAccess source builds passed compilation, private/pure tests, metadata/manifest verification, and unsigned artifact upload. These checks do not prove signed/installed UIAccess or protected-application compatibility.
 
 Proposed signing artifacts: `OpenDwell.exe` (main application and same-binary cursor-recovery child) and `OpenDwell-Startup.exe` (optional sign-in launcher). The uploaded archive also includes unsigned license, privacy, installation, signing-policy, security and release-review documentation.
 
@@ -83,6 +85,15 @@ The runtime has no telemetry, account system, built-in updater, or network clien
 ## Request
 
 We would like the Foundation to review this open-source accessibility project for eligibility for its free code-signing service. We understand that approval is discretionary and that the certificate would identify SignPath Foundation. We will follow the agreed source-origin, account-access, and release-approval controls if accepted.
+
+## Open eligibility and account items
+
+- **Released form:** the [Foundation's conditions](https://signpath.org/terms) require software already released in the form to be signed. Open Dwell currently has public source and unsigned CI review artifacts, but no public binary release. Disclose this new/unreleased status and resolve the requirement with the Foundation before claiming eligibility.
+- **MFA:** repository and SignPath account MFA status has not been verified in this draft. Confirm the required account setup before claiming compliance; do not include passwords, recovery codes, or tokens in public documents.
+- **Provider acceptance of roles:** [@praprot-glitch](https://github.com/praprot-glitch) is the sole maintainer and release approver. Self-review/self-approval is disclosed; no independent reviewer is assigned. The Foundation must accept the arrangement, and the actual signing-service roles and permissions remain unconfigured.
+- **Application contact:** the submitter's private application name and email still need to be supplied directly to the Foundation. They are intentionally omitted from this public file. A private project security contact is also unassigned.
+
+This draft does not claim that these items have been completed or that this new project will be accepted.
 
 Submitted by: `SUBMITTER_NAME_AND_ROLE`
 

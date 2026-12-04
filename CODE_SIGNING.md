@@ -8,15 +8,16 @@ Open Dwell is an independent Windows accessibility application under the MIT lic
 
 ## People responsible
 
-The repository-owning GitHub account is identified below. It does not establish a legal name, source authorship, reviewer, or signing approver. Replace the remaining role/profile placeholders with real, consenting maintainers before applying; unassigned roles are not existing people or teams.
+The GitHub account [@praprot-glitch](https://github.com/praprot-glitch) is Open Dwell's sole maintainer and release approver. This is a declared single-maintainer arrangement with self-review and self-approval; no independent reviewer is assigned. Provider acceptance of this role overlap and the actual service permissions remain pending.
 
-| Role | Assigned person | Responsibility |
+| Role | Declared account | Responsibility |
 | --- | --- | --- |
-| Repository owner | [@praprot-glitch](https://github.com/praprot-glitch) | Controls the project's GitHub repository and repository access. Source-maintenance and signing roles must be confirmed separately. |
-| Reviewer | `REVIEWER` — unassigned; `REVIEWER_PROFILE_URL` | Review proposed changes and their effect on input, privileges, privacy, builds, and releases. |
-| Release approver | `APPROVER` — unassigned; `APPROVER_PROFILE_URL` | Check the exact release and manually approve or reject its signing request. |
+| Repository owner | [@praprot-glitch](https://github.com/praprot-glitch) | Controls the project's GitHub repository and repository access. |
+| Sole maintainer | [@praprot-glitch](https://github.com/praprot-glitch) | Maintains the source, dependencies, build configuration, and project settings. |
+| Review arrangement | [@praprot-glitch](https://github.com/praprot-glitch), self-review | Reviews changes and their effect on input, privileges, privacy, builds, and releases. No independent reviewer is assigned. |
+| Release approver | [@praprot-glitch](https://github.com/praprot-glitch) | Checks the exact release and manually approves or rejects its signing request once the provider enables the accepted arrangement. |
 
-Every maintainer with repository or signing access must use MFA. Role assignments and access changes must be recorded publicly. If one person will fill several roles, disclose that arrangement and agree it with the signing provider; do not describe it as independent review.
+Every maintainer with repository or signing access must use MFA. Repository and signing-service MFA status is **not verified** here, and SignPath service permissions are not configured. Role assignments and access changes must be recorded publicly. The declared self-review/self-approval arrangement must be accepted by the signing provider; it must not be described as independent review.
 
 ## Proposed release controls
 
@@ -24,7 +25,7 @@ The project will sign only its own identified release artifacts, built from the 
 
 Release signing will accept artifacts only from the configured trusted build process with verified source origin. Pull requests and test builds must not gain release-signing credentials or request production signatures. Access will be limited to the people and CI identity needed for their roles.
 
-A named approver must check each request manually, including the version and product metadata, source commit, build results, and intended files. Failed checks, unexplained binaries, unresolved provenance, or unassigned roles stop release signing. The signed result must be verified before it is offered as a signed release. Keep signing and build records so a report can be investigated. See the [release checklist](docs/RELEASE_CHECKLIST.md).
+A named approver must check each request manually, including the version and product metadata, source commit, build results, and intended files. Failed checks, unexplained binaries, unresolved provenance, or unconfirmed required responsibilities stop release signing. The signed result must be verified before it is offered as a signed release. Keep signing and build records so a report can be investigated. See the [release checklist](docs/RELEASE_CHECKLIST.md).
 
 ## Conditional SignPath attribution
 

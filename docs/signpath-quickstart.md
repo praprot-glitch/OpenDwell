@@ -10,7 +10,8 @@ SignPath Foundation provides free signing for eligible open-source projects, sub
 - [ ] Follow the root README's build instructions on a clean Windows environment and record the results.
 - [ ] Confirm the normal and startup executables are built from the checked-in source and manifests.
 - [ ] Review the data handling in [PRIVACY.md](../PRIVACY.md), including diagnostics and cursor recovery.
-- [ ] Confirm the source-maintenance role and assign `REVIEWER` and `APPROVER` with the maintainers' consent; the repository-owning account is already identified.
+- [x] Confirm the declared maintainer/approver roles: [@praprot-glitch](https://github.com/praprot-glitch) is the sole maintainer and release approver, using self-review with no independent reviewer assigned.
+- [ ] Obtain provider acceptance of the declared self-review/self-approval arrangement and configure the actual service permissions.
 - [ ] Fill the support/security contacts and verify all public document links.
 - [ ] Ensure all people with repository/signing access use MFA.
 
