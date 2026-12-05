@@ -88,10 +88,10 @@ We would like the Foundation to review this open-source accessibility project fo
 
 ## Open eligibility and account items
 
-- **Released form:** the [Foundation's conditions](https://signpath.org/terms) require software already released in the form to be signed. Open Dwell currently has public source and unsigned CI review artifacts, but no public binary release. Disclose this new/unreleased status and resolve the requirement with the Foundation before claiming eligibility.
+- **Released form:** the [Foundation's conditions](https://signpath.org/terms) require software already released in the form to be signed. Open Dwell has public source, unsigned CI review artifacts and an [unsigned Windows installer](https://storybookforall.com/dwell-clicker). Disclose the project's new status and exact release provenance before claiming eligibility.
 - **MFA:** repository and SignPath account MFA status has not been verified in this draft. Confirm the required account setup before claiming compliance; do not include passwords, recovery codes, or tokens in public documents.
 - **Provider acceptance of roles:** [@praprot-glitch](https://github.com/praprot-glitch) is the sole maintainer and release approver. Self-review/self-approval is disclosed; no independent reviewer is assigned. The Foundation must accept the arrangement, and the actual signing-service roles and permissions remain unconfigured.
-- **Application contact:** the submitter's private application name and email still need to be supplied directly to the Foundation. They are intentionally omitted from this public file. A private project security contact is also unassigned.
+- **Application contact:** the owner supplies contact details privately to the provider. They are intentionally omitted from this public template. A private project security contact is also unassigned.
 
 This draft does not claim that these items have been completed or that this new project will be accepted.
 
@@ -99,4 +99,4 @@ Submitted by: `SUBMITTER_NAME_AND_ROLE`
 
 Owner review completed on: `REVIEW_DATE`
 
-Submission status: **Not submitted** — update only after the owner has actually submitted the request.
+Submission status: track the actual request and provider correspondence privately. This retained template does not establish provider approval.

@@ -44,6 +44,12 @@ Automated tests use fake input senders and private cursor resources. They do not
 
 The offline Windows installer sources are in [installer](installer/README.md). Building it additionally requires a verified Inno Setup 7 compiler. Setup installs under Program Files, creates shortcuts and a normal Windows uninstaller, and retains saved preferences. It does not enable automatic startup or remove other dwell-clicking software.
 
+## Microsoft Store preparation
+
+A separate MSIX candidate is being prepared in [store](store/README.md). Its standard-user build preserves the mouse-operated toolbar, click modes, sound and saved position while using package-local data and Windows-managed startup. It is not a Store-approved or signed release. The existing administrator installer remains the published desktop edition.
+
+The Store candidate uses a click-through progress overlay. Its native OSK cursor animation and recovery child remain disabled until packaged cursor ownership and crash recovery are validated. Protected/elevated windows, OSK typing and game compatibility require separate installed-package tests; Microsoft Store package signing alone does not establish those features. See [Store preparation and remaining checks](docs/MICROSOFT_STORE.md).
+
 ## Code signing policy
 
 See [CODE_SIGNING.md](CODE_SIGNING.md) for the draft policy, signing status, maintainer roles, required approvals, and conditional attribution. See [SignPath setup](docs/signpath-quickstart.md) and the [application draft](docs/application.md) for the remaining human/account steps. Each signing request and published release must be reviewed by the assigned maintainer. The prepared workflow never publishes a GitHub Release automatically.

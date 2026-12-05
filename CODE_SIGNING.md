@@ -2,7 +2,9 @@
 
 ## Current status
 
-This signing-policy draft is for the public repository [praprot-glitch/OpenDwell](https://github.com/praprot-glitch/OpenDwell), with source provided on `main` for public review. Open Dwell has **not been submitted to or approved by SignPath Foundation**. No signing account, certificate, or signed release is claimed by this document. The proposed controls below must be configured and verified before release signing is enabled.
+This signing-policy draft is for the public repository [praprot-glitch/OpenDwell](https://github.com/praprot-glitch/OpenDwell), with source provided for public review. Open Dwell **does not have SignPath Foundation approval**. No signing account, certificate, or signed release is claimed by this document. The proposed controls below must be configured and verified before release signing is enabled.
+
+A separate Microsoft Store MSIX candidate is in preparation. Microsoft Store package certification/signing and executable-level UIAccess eligibility are separate checks. No Microsoft approval, Store listing, signed Store download or protected-application compatibility is claimed. The existing EXE installer remains unsigned.
 
 Open Dwell is an independent Windows accessibility application under the MIT license. It is not affiliated with Smartbox. Signing is intended to identify the publisher and establish the source of a release. It does not certify compatibility with every application or replace software security checks.
 

@@ -6,6 +6,15 @@
 *.dll
 *.pdb
 *.zip
+*.msix
+*.msixbundle
+*.msixupload
+*.appx
+*.appxbundle
+*.appxupload
+*.msix.sha256
+*.msix.buildinfo.json
+*.nupkg
 *.pfx
 *.p12
 *.key

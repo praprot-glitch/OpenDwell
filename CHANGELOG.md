@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — Microsoft Store preparation
+
+- Separate standard-user Store build and experimental UIAccess package candidate; the administrator installer remains the desktop edition.
+- Package-local settings and diagnostics, Windows-managed opt-in startup, and isolated UI-preview data.
+- Shared single-instance protection; Store native system-cursor changes remain disabled pending packaged recovery validation.
+- MSIX packaging, payload verification, listing/reviewer drafts and explicit remaining Store-identity, certification and runtime checks.
+
 ## 1.0.0 — first unsigned installer and signing preparation
 
 - Initial source distribution prepared for public review and a SignPath Foundation application.

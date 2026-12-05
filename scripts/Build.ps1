@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [string] $OutputDirectory = 'dist',
-    [switch] $UiAccess
+    [switch] $UiAccess,
+    [switch] $Store
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -34,18 +35,20 @@ using System.Reflection;
 [assembly: AssemblyInformationalVersion("$fileVersion")]
 "@)
 
-function Write-Manifest([string] $Source, [string] $Destination, [bool] $Accessibility) {
+function Write-Manifest([string] $Source, [string] $Destination, [bool] $Accessibility, [string] $ExecutionLevel) {
     [xml] $manifest = [IO.File]::ReadAllText((Join-Path $root $Source))
     $identity = $manifest.SelectSingleNode("//*[local-name()='assemblyIdentity'][1]")
     $identity.SetAttribute('version', $fileVersion)
     $execution = $manifest.SelectSingleNode("//*[local-name()='requestedExecutionLevel']")
     $execution.SetAttribute('uiAccess', $Accessibility.ToString().ToLowerInvariant())
+    $execution.SetAttribute('level', $ExecutionLevel)
     $manifest.Save($Destination)
 }
 $mainManifest = Join-Path $obj 'OpenDwell.manifest'
 $startupManifest = Join-Path $obj 'OpenDwell-Startup.manifest'
-Write-Manifest 'src\OpenDwell.manifest' $mainManifest ([bool]$UiAccess)
-Write-Manifest 'src\OpenDwell-Startup.manifest' $startupManifest $false
+$mainExecutionLevel = if ($Store) { 'asInvoker' } else { 'requireAdministrator' }
+Write-Manifest 'src\OpenDwell.manifest' $mainManifest ([bool]$UiAccess) $mainExecutionLevel
+Write-Manifest 'src\OpenDwell-Startup.manifest' $startupManifest $false 'asInvoker'
 $references = @('System.dll','System.Core.dll','System.Windows.Forms.dll','System.Drawing.dll',
     'WPF\UIAutomationClient.dll','WPF\UIAutomationTypes.dll','WPF\WindowsBase.dll')
 $referenceArguments = @($references | ForEach-Object {
@@ -55,10 +58,13 @@ $referenceArguments = @($references | ForEach-Object {
 })
 $common = @('/nologo','/noconfig','/target:winexe','/platform:x64','/optimize+',
     ('/win32icon:' + (Join-Path $root 'assets\OpenDwell.ico')))
-$sharedSources = @((Join-Path $root 'src\AssemblyInfo.cs'), $versionSource)
-& $compiler @common @referenceArguments "/win32manifest:$mainManifest" ('/out:' + (Join-Path $out 'OpenDwell.exe')) @sharedSources (Join-Path $root 'src\DwellClicker.cs')
+$sharedSources = @((Join-Path $root 'src\AssemblyInfo.cs'), (Join-Path $root 'src\RuntimeEnvironment.cs'), $versionSource)
+$storeArguments = @()
+if ($Store) { $storeArguments += '/define:STORE_BUILD' }
+& $compiler @common @referenceArguments @storeArguments "/win32manifest:$mainManifest" ('/out:' + (Join-Path $out 'OpenDwell.exe')) @sharedSources (Join-Path $root 'src\DwellClicker.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Main application compilation failed.' }
-& $compiler @common @referenceArguments '/define:STARTUP_LAUNCHER' "/win32manifest:$startupManifest" ('/out:' + (Join-Path $out 'OpenDwell-Startup.exe')) @sharedSources (Join-Path $root 'src\StartupLauncher.cs')
+$launcherDefine = if ($Store) { '/define:STARTUP_LAUNCHER;STORE_BUILD' } else { '/define:STARTUP_LAUNCHER' }
+& $compiler @common @referenceArguments $launcherDefine "/win32manifest:$startupManifest" ('/out:' + (Join-Path $out 'OpenDwell-Startup.exe')) @sharedSources (Join-Path $root 'src\StartupLauncher.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Startup launcher compilation failed.' }
 foreach ($file in @('LICENSE.txt','PRIVACY.md','SECURITY.md')) {
     Copy-Item -LiteralPath (Join-Path $root $file) -Destination (Join-Path $out $file) -Force
@@ -71,5 +77,5 @@ $installation = [IO.File]::ReadAllText((Join-Path $out 'INSTALLATION.md')).Repla
 [IO.File]::WriteAllText((Join-Path $out 'INSTALLATION.md'), $installation)
 $checklist = [IO.File]::ReadAllText((Join-Path $root 'docs\RELEASE_CHECKLIST.md')).Replace('../CODE_SIGNING.md','CODE_SIGNING.md')
 [IO.File]::WriteAllText((Join-Path $out 'RELEASE_CHECKLIST.md'), $checklist)
-Write-Output "Built Open Dwell $fileVersion (UIAccess=$([bool]$UiAccess)) in $out"
+Write-Output "Built Open Dwell $fileVersion (Store=$([bool]$Store), ExecutionLevel=$mainExecutionLevel, UIAccess=$([bool]$UiAccess)) in $out"
 Write-Output 'This local build is unsigned. UIAccess builds require a valid signature and protected installation before launch.'

@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory)][string] $Path,
     [switch] $RequireSigned,
     [switch] $RequireUIAccess,
+    [switch] $Store,
     [string] $ExpectedSignerSubject
 )
 Set-StrictMode -Version Latest
@@ -33,10 +34,21 @@ foreach ($name in @('OpenDwell.exe','OpenDwell-Startup.exe')) {
     if ($executionMatches.Count -ne 1) { throw "Expected one embedded execution manifest in $name." }
     $execution = $executionMatches[0].Value
     $expectedAccess = if ($name -eq 'OpenDwell.exe' -and $RequireUIAccess) { 'true' } else { 'false' }
-    $expectedLevel = if ($name -eq 'OpenDwell.exe') { 'requireAdministrator' } else { 'asInvoker' }
+    $expectedLevel = if ($name -eq 'OpenDwell.exe' -and !$Store) { 'requireAdministrator' } else { 'asInvoker' }
     if ($execution -notmatch ('\buiAccess="' + $expectedAccess + '"') -or
         $execution -notmatch ('\blevel="' + $expectedLevel + '"')) {
         throw "Unexpected execution level/UIAccess in $name."
+    }
+    # Loading metadata does not call Main or construct the application's windows.
+    $assembly = [Reflection.Assembly]::LoadFile($file.FullName)
+    $runtime = $assembly.GetType('OpenDwellRuntime', $false)
+    if ($Store -and $null -eq $runtime) { throw "Missing Store runtime adaptations in $name." }
+    if ($null -ne $runtime) {
+        $isStoreBuild = [bool]$runtime.GetProperty('IsStoreBuild').GetValue($null, $null)
+        if ($isStoreBuild -ne [bool]$Store) { throw "Runtime build variant does not match verification mode in $name." }
+        if ($Store -and [bool]$runtime.GetProperty('NativeCursorEnabled').GetValue($null, $null)) {
+            throw "Store native-cursor recovery has not passed the packaged runtime gate in $name."
+        }
     }
     # PE32+ and AMD64 are required for the native INPUT layout used by this build.
     $pe = [BitConverter]::ToInt32($bytes, 0x3c)
@@ -57,5 +69,5 @@ foreach ($name in @('OpenDwell.exe','OpenDwell-Startup.exe')) {
         throw "Expected an unsigned source-build artifact in $name."
     }
     [pscustomobject]@{File=$name;Product=$info.ProductName;Version=$info.FileVersion;
-        UIAccess=$expectedAccess;Signature=$signature.Status.ToString();SHA256=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash}
+        UIAccess=$expectedAccess;Store=[bool]$Store;Signature=$signature.Status.ToString();SHA256=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash}
 }

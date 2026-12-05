@@ -2,7 +2,7 @@ name: Build and verify
 
 "on":
   push:
-    branches: [main]
+    branches: [main, store-msix-preparation]
   pull_request:
   workflow_dispatch:
 
@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [administrator, uiaccess]
+        variant: [administrator, uiaccess, store-baseline, store-uiaccess]
     steps:
       - name: Check out source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, verified 2026-12-04
@@ -30,11 +30,9 @@ jobs:
           BUILD_VARIANT: ${{ matrix.variant }}
         run: |
           $ErrorActionPreference = 'Stop'
-          if ($env:BUILD_VARIANT -eq 'uiaccess') {
-            .\scripts\Build.ps1 -OutputDirectory dist -UiAccess
-          } else {
-            .\scripts\Build.ps1 -OutputDirectory dist
-          }
+          $isStore = $env:BUILD_VARIANT -like 'store-*'
+          $uiAccess = $env:BUILD_VARIANT -in @('uiaccess', 'store-uiaccess')
+          .\scripts\Build.ps1 -OutputDirectory dist -Store:$isStore -UiAccess:$uiAccess
 
       - name: Run private and pure checks
         shell: pwsh
@@ -45,11 +43,9 @@ jobs:
         env:
           BUILD_VARIANT: ${{ matrix.variant }}
         run: |
-          if ($env:BUILD_VARIANT -eq 'uiaccess') {
-            .\scripts\Verify-Release.ps1 -Path dist -RequireUIAccess
-          } else {
-            .\scripts\Verify-Release.ps1 -Path dist
-          }
+          $isStore = $env:BUILD_VARIANT -like 'store-*'
+          $uiAccess = $env:BUILD_VARIANT -in @('uiaccess', 'store-uiaccess')
+          .\scripts\Verify-Release.ps1 -Path dist -Store:$isStore -RequireUIAccess:$uiAccess
 
       - name: Store unsigned review artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4, verified 2026-12-04

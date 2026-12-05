@@ -29,13 +29,13 @@ The test script loads assemblies and private cursor resources without launching 
 - Install the signed UIAccess candidate in an administrator-protected directory and test its launch, recovery-child handshake/cleanup, OSK and games before release.
 - Have the user manually test protected-application compatibility. UIAccess and signing do not guarantee that another program accepts simulated input or stops scanning software.
 
-Repository creation and initial source publication are separate from service approval. No SignPath application has been submitted, no signing service/account has been configured, and no signed binary release is claimed here.
+Repository creation and source publication are separate from service approval. No signing service/account is configured, and no signed binary release is claimed here. Provider correspondence is tracked privately; see [Code signing policy](CODE_SIGNING.md) for the public signing status.
 
 ## Verified public source build
 
 Source commit: `32268380cf006bc82b51e64dc2ed2707940211af`.
 GitHub run: https://github.com/praprot-glitch/OpenDwell/actions/runs/47446715090 .
-Both administrator and optional UIAccess jobs completed successfully. Artifacts remain unsigned review builds. SignPath signing has not run, and its application remains unsubmitted.
+Both administrator and optional UIAccess jobs completed successfully. Artifacts remain unsigned review builds. SignPath signing has not run.
 
 ## First unsigned Windows installer
 
