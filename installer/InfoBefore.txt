@@ -1,0 +1,23 @@
+Open Dwell - unsigned source build
+
+This installer places Open Dwell in Program Files and adds a Start menu entry.
+The desktop shortcut is optional. It also provides normal Windows uninstallation.
+
+This release and installer are unsigned. Windows or antivirus software may show
+publisher or reputation warnings. This package does not enable Windows UIAccess
+and does not claim to fix Norton compatibility.
+
+Close any previous Open Dwell copy before launching the installed copy. Only one
+dwell-clicking application should be active at a time. This installer does not
+remove, disable, or terminate Smartbox Dwell Clicker 2 or other accessibility apps.
+
+Open Dwell opens with clicking OFF. Starting it requests normal Windows
+administrator consent. Launching it after Setup is optional. Automatic sign-in
+startup remains an opt-in setting inside the app; Setup does not enable it.
+
+Your preferences and toolbar position are retained. The installer does not add
+services, drivers, firewall rules, certificates, or security exclusions.
+
+To uninstall, turn Open Dwell OFF, close it, allow cursor recovery to finish, then
+use Windows Settings > Apps > Installed apps > Open Dwell > Uninstall.
+

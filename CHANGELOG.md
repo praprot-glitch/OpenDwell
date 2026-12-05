@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0 — signing preparation
+## 1.0.0 — first unsigned installer and signing preparation
 
 - Initial source distribution prepared for public review and a SignPath Foundation application.
 - Compact mouse-operated toolbar, click modes and locks, settings, remembered position, and Windows OSK shortcut.
@@ -8,5 +8,7 @@
 - Source-controlled Windows builds, explicit product/version metadata, and optional UIAccess release manifest.
 - Separate unsigned CI checks and manually requested signing workflow.
 - Reject unknown/incomplete command-line options instead of allowing an extra live clicker instance.
+- Short, locally generated click sound instead of the Windows alert sound; enabled for new preferences and switchable in Settings. Existing saved preferences are preserved.
+- Offline Windows installer with Program Files installation, shortcuts, normal uninstall and retained preferences.
 
 This preparation is not a signed release and has not been approved by SignPath Foundation.

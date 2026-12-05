@@ -11,7 +11,7 @@ Open Dwell is a free, independent mouse-only accessibility application for 64-bi
 - Adjustable dwell time in seconds and movement tolerance.
 - One click per target until pointer movement, with optional repeating.
 - One-use click modes or locked Right, Double and Drag modes; Left unlocks.
-- Five progress-circle colors and optional sound.
+- Five progress-circle colors and a short click sound with an ON/OFF setting.
 - Windows OSK shortcut and native progress animation over eligible OSK keys.
 - Remembered toolbar position; horizontal layout at the top or bottom.
 - Cursor recovery after normal exit or a detected parent-process failure.
@@ -41,6 +41,8 @@ The build produces two unsigned AMD64 executables with matching `Open Dwell` pro
 For an approved signing workflow, `Build.ps1 -UiAccess` generates the main executable's UIAccess manifest in a separate output directory. Do not launch an unsigned UIAccess build. The startup helper remains `asInvoker` with UIAccess disabled; it requests ordinary administrator consent when launching the main app.
 
 Automated tests use fake input senders and private cursor resources. They do not operate desktop apps, inject live clicks, or validate protected-app compatibility. Interactive tests are documented in the [release checklist](docs/RELEASE_CHECKLIST.md).
+
+The offline Windows installer sources are in [installer](installer/README.md). Building it additionally requires a verified Inno Setup 7 compiler. Setup installs under Program Files, creates shortcuts and a normal Windows uninstaller, and retains saved preferences. It does not enable automatic startup or remove other dwell-clicking software.
 
 ## Code signing policy
 

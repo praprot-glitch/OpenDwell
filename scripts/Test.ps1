@@ -21,7 +21,7 @@ foreach($case in $commandCases){
     if([bool]$commandLine.Invoke($null,$arguments) -ne $case.Valid){throw 'Invalid/incomplete arguments must not bypass single-instance protection.'}
 }
 Write-Output 'PASS command-line validation: utility modes only; malformed arguments cannot start a second clicker'
-foreach ($name in @('GamePointerSynchronizer','RelativeGameMotion','SystemCursorRing')) {
+foreach ($name in @('ClickSound','GamePointerSynchronizer','RelativeGameMotion','SystemCursorRing')) {
     $type = $assembly.GetType($name, $true)
     try { [void]$type.GetMethod('SelfTest').Invoke($null, $null) }
     catch { if ($_.Exception.InnerException) { throw $_.Exception.InnerException }; throw }

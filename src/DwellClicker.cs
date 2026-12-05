@@ -5,6 +5,44 @@ using System.Runtime.InteropServices;
 using System.Diagnostics;
 using System.IO;
 using System.Windows.Automation;
+static class ClickSound {
+ const int SampleRate=22050;
+ // A project-generated 40 ms PCM tick; no system alert or external audio file.
+ internal static byte[] CreateWave(){
+  int samples=SampleRate*40/1000;
+  using(var stream=new MemoryStream())using(var writer=new BinaryWriter(stream)){
+   writer.Write(System.Text.Encoding.ASCII.GetBytes("RIFF"));writer.Write(36+samples*2);
+   writer.Write(System.Text.Encoding.ASCII.GetBytes("WAVEfmt "));writer.Write(16);
+   writer.Write((short)1);writer.Write((short)1);writer.Write(SampleRate);writer.Write(SampleRate*2);
+   writer.Write((short)2);writer.Write((short)16);writer.Write(System.Text.Encoding.ASCII.GetBytes("data"));writer.Write(samples*2);
+   uint random=0x9E3779B9;
+   for(int i=0;i<samples;i++){
+    random^=random<<13;random^=random>>17;random^=random<<5;
+    double t=(double)i/SampleRate,noise=(random&65535)/32767.5-1;
+    double fade=Math.Min(1.0,i/12.0)*Math.Min(1.0,(samples-1-i)/20.0);
+    double tone=.65*Math.Sin(2*Math.PI*1800*t)+.35*noise;
+    writer.Write((short)(15000*Math.Exp(-125*t)*fade*tone));
+   }
+   writer.Flush();return stream.ToArray();
+  }
+ }
+ static class Playback {
+  internal static readonly System.Media.SoundPlayer Player=CreatePlayer();
+  static System.Media.SoundPlayer CreatePlayer(){var player=new System.Media.SoundPlayer(new MemoryStream(CreateWave(),false));player.Load();return player;}
+ }
+ public static void Play(){try{Playback.Player.Play();}catch{}}
+ public static void SelfTest(){
+  byte[] wave=CreateWave();
+  if(System.Text.Encoding.ASCII.GetString(wave,0,4)!="RIFF"||System.Text.Encoding.ASCII.GetString(wave,8,8)!="WAVEfmt "||
+   BitConverter.ToInt32(wave,4)!=wave.Length-8||BitConverter.ToInt32(wave,24)!=SampleRate||
+   BitConverter.ToInt16(wave,22)!=1||BitConverter.ToInt16(wave,34)!=16||BitConverter.ToInt32(wave,40)!=wave.Length-44)
+   throw new InvalidOperationException("Invalid click sound WAV format.");
+  int count=(wave.Length-44)/2,early=0,late=0;
+  for(int i=0;i<count;i++){int amplitude=Math.Abs((int)BitConverter.ToInt16(wave,44+i*2));if(i<count/2)early=Math.Max(early,amplitude);if(i>count*3/4)late=Math.Max(late,amplitude);}
+  if(count!=882||early<1000||early>15000||late>=early/4||BitConverter.ToInt16(wave,44)!=0||BitConverter.ToInt16(wave,wave.Length-2)!=0)
+   throw new InvalidOperationException("Click sound must be a short, fading tick.");
+ }
+}
 class DwellClicker : Form {
  [StructLayout(LayoutKind.Sequential)] struct MI {public int x,y; public uint data,flags,time;public UIntPtr extra;}
  [StructLayout(LayoutKind.Sequential)] struct INPUT {public uint type;public MI mi;}
@@ -13,7 +51,7 @@ class DwellClicker : Form {
  [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
  Timer timer=new Timer(); Stopwatch clock=Stopwatch.StartNew(); Point anchor,clickPoint; long since; bool enabled=false,latched=false; string mode="Left"; Control hovered,clickedControl;bool awaitingMovement=true;Point launchPointer=Cursor.Position;int movementToArm=16;
  string lockedMode; const bool GameModeAlways=true;
- CheckBox repeat=new CheckBox(),snap=new CheckBox(),visual=new CheckBox(); bool soundEnabled=false,settingsReady=false; NumericUpDown delay=new NumericUpDown(),radius=new NumericUpDown(),hold=new NumericUpDown(); Label status=new Label(); ProgressBar progress=new ProgressBar(); Button pause; Indicator ring=new Indicator();SystemCursorRing nativePointerRing=new SystemCursorRing(); string config=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OpenDwell.settings");
+ CheckBox repeat=new CheckBox(),snap=new CheckBox(),visual=new CheckBox(); bool soundEnabled=true,settingsReady=false; NumericUpDown delay=new NumericUpDown(),radius=new NumericUpDown(),hold=new NumericUpDown(); Label status=new Label(); ProgressBar progress=new ProgressBar(); Button pause; Indicator ring=new Indicator();SystemCursorRing nativePointerRing=new SystemCursorRing(); string config=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OpenDwell.settings");
  [STAThread] static void Main(string[] args){try{if(SystemCursorRing.TryRunWatchdog(args))return;Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);RunSingleInstance(args);}catch(Exception ex){try{File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"OpenDwell-error.txt"),ex.ToString());}catch{}Environment.ExitCode=10;}} static void RunSingleInstance(string[] args){if(args.Length>0){if(!OpenDwellCommandLine.IsUtility(args)){Environment.ExitCode=11;return;}Run(args);return;}bool created;string name="Local\\OpenDwell.User."+System.Security.Principal.WindowsIdentity.GetCurrent().User.Value;using(var singleton=new System.Threading.Mutex(true,name,out created)){if(!created)return;try{Run(args);}finally{singleton.ReleaseMutex();}}} static void Run(string[] args){SetProcessDPIAware();Application.EnableVisualStyles(); if(args.Length>0 && args[0]=="--self-test"){GamePointerSynchronizer.SelfTest();RelativeGameMotion.SelfTest();SystemCursorRing.SelfTest();if(Marshal.SizeOf(typeof(INPUT))!=(IntPtr.Size==8?40:28))Environment.Exit(1);using(var check=new DwellClicker()){check.timer.Stop();check.SelfTestForegroundRearm();var testArea=new Rectangle(-1920,40,1920,1040);for(int row=0;row<3;row++)for(int col=0;col<3;col++){var dest=PositionPicker.Destination(testArea,check.Size,col,row);if(!testArea.Contains(new Rectangle(dest,check.Size)))Environment.Exit(5);if(col==0 && dest.X!=testArea.Left)Environment.Exit(6);if(row==2 && dest.Y+check.Height!=testArea.Bottom)Environment.Exit(7);}var nativeHandle=check.Handle;if(!check.rawRegistered)Environment.Exit(9);if(check.toolbar.Controls.Count!=9)Environment.Exit(8);if(check.enabled || check.pause.Text!="Start")Environment.Exit(2);check.Toggle();if(!check.enabled || check.pause.Text!="Stop")Environment.Exit(3);check.Toggle();if(check.enabled || check.pause.Text!="Start" || check.drag || check.pulse.Busy)Environment.Exit(4);}return;} if(args.Length>1 && (args[0]=="--preview" || args[0]=="--preview-settings" || args[0]=="--preview-games" || args[0]=="--preview-active" || args[0]=="--preview-horizontal" || args[0]=="--preview-circle" || args[0]=="--preview-locked")){using(var f=new DwellClicker()){f.timer.Stop();if(f.topmostKeeper!=null)f.topmostKeeper.Dispose();if(args[0]=="--preview-active")f.Toggle();if(args[0]=="--preview-locked"){f.ApplyOrientation(true);f.SelectMode("Right");f.SelectMode("Right");f.Toggle();}if(args[0]=="--preview-horizontal"){f.ApplyOrientation(true);f.Toggle();}f.Show();f.PerformLayout();if(args[0]=="--preview-circle"){if(args.Length>2&&args[2]=="--game-pointer")f.ring.SetFrame(new Rectangle(CenteredCirclePosition(new Size(42,42),new Point(200,200)),new Size(42,42)),new Point(200,200),true);f.ring.Value=50;f.ring.Show();}if(args[0]=="--preview-settings"){f.settings.Show(f);}if(args[0]=="--preview-games"){f.gameSettings.Show(f);}Application.DoEvents();Form view=args[0]=="--preview-circle"?f.ring:args[0]=="--preview-games"?f.gameSettings:(args[0]=="--preview-settings"?f.settings:f);using(var bmp=new Bitmap(view.Width,view.Height)){view.DrawToBitmap(bmp,new Rectangle(0,0,view.Width,view.Height));if(args[0]=="--preview-circle")bmp.MakeTransparent(f.ring.TransparencyKey);bmp.Save(args[1]);}}return;} using(var live=new DwellClicker()){try{Application.Run(live);}finally{try{live.Release();}finally{live.nativePointerRing.Dispose();}}}}
  ToolbarTopmostKeeper topmostKeeper; FlowLayoutPanel toolbar; Label grip; bool horizontal,movingToolbar,placingToolbar; Point? unclippedLocation; string dockEdge="None"; Form settings; PositionPicker positions=new PositionPicker(); Timer positionSaveTimer=new Timer(); bool positionReady; string positionFile=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OpenDwell.position");
  public DwellClicker(){Text="Open Dwell • paused";TopMost=true;ClientSize=new Size(64,478);ShowIcon=true;FormBorderStyle=FormBorderStyle.None;ClientSize=new Size(64,478);MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;BackColor=Color.FromArgb(18,18,18);Font=new Font("Segoe UI",10);AutoScaleMode=AutoScaleMode.None;MinimumSize=new Size(64,478);MaximumSize=MinimumSize;ClientSize=MinimumSize;
@@ -53,7 +91,7 @@ class DwellClicker : Form {
  void SetCircleColor(int choice){if(choice<0||choice>=CircleColors.Length)return;circleColorIndex=choice;UpdateCircleColors();SaveSettings();}
  void UpdateCircleColors(){ring.CircleColor=CircleColors[circleColorIndex];if(targetPreview!=null)targetPreview.Invalidate();for(int i=0;i<circleColorButtons.Count;i++){var button=circleColorButtons[i];bool selected=i==circleColorIndex;button.Text=selected?"✓":"";button.FlatAppearance.BorderSize=selected?3:1;button.FlatAppearance.BorderColor=selected?Color.Black:Color.FromArgb(95,95,95);button.AccessibleDescription=selected?"Selected circle color":"Select this circle color";}}
 
- void UpdateSoundButton(){soundButton.Text=soundEnabled?"Sound is on":"Sound is off";}
+ void UpdateSoundButton(){soundButton.Text=soundEnabled?"Click sound is on":"Click sound is off";}
  GroupBox Section(string title,int top,int height){var group=new GroupBox(){Text=title,ForeColor=Color.White,BackColor=BackColor};group.SetBounds(14,top,472,height);settings.Controls.Add(group);return group;}
  Label Caption(Control parent,string text,int x,int y,int w,int h){var l=new Label(){Text=text,ForeColor=Color.White,AutoSize=false};l.SetBounds(x,y,w,h);parent.Controls.Add(l);return l;}
  Button SettingButton(Control parent,string text,int x,int y,int w,int h,Action action){var b=new Button(){Text=text,BackColor=Color.FromArgb(43,43,43),ForeColor=Color.White,FlatStyle=FlatStyle.Flat};b.SetBounds(x,y,w,h);b.Click+=delegate{action();};parent.Controls.Add(b);return b;}
@@ -69,7 +107,7 @@ class DwellClicker : Form {
  var dwell=Section("Dwell time (seconds)",132,105);var dwellSlider=new TrackBar(){Minimum=250,Maximum=5000,Value=800,TickFrequency=500,SmallChange=100,LargeChange=500,BackColor=BackColor};dwellSlider.SetBounds(155,27,244,45);dwell.Controls.Add(dwellSlider);var dwellText=Caption(dwell,"",155,73,260,25);
  SettingButton(dwell,"−",103,27,46,42,delegate{delay.Value=Math.Max(delay.Minimum,delay.Value-100);});SettingButton(dwell,"+",408,27,46,42,delegate{delay.Value=Math.Min(delay.Maximum,delay.Value+100);});
  Action updateDwell=delegate{dwellSlider.Value=(int)delay.Value;dwellText.Text=SecondsText(delay.Value);Reset();SaveSettings();};delay.ValueChanged+=delegate{updateDwell();};dwellSlider.ValueChanged+=delegate{delay.Value=dwellSlider.Value;};updateDwell();
- var sound=Section("Circle color / sound",245,66);for(int colorIndex=0;colorIndex<CircleColors.Length;colorIndex++){int choice=colorIndex;var colorButton=SettingButton(sound,CircleColorNames[choice],16+choice*54,23,48,32,delegate{SetCircleColor(choice);});colorButton.Font=new Font("Segoe UI",8);colorButton.BackColor=CircleColors[choice];colorButton.ForeColor=Color.Black;colorButton.AccessibleName=CircleColorNames[choice]+" pointer circle";circleColorButtons.Add(colorButton);}soundButton=SettingButton(sound,"Sound is off",304,23,150,32,delegate{soundEnabled=!soundEnabled;UpdateSoundButton();SaveSettings();if(soundEnabled)System.Media.SystemSounds.Asterisk.Play();});
+ var sound=Section("Circle color / sound",245,66);for(int colorIndex=0;colorIndex<CircleColors.Length;colorIndex++){int choice=colorIndex;var colorButton=SettingButton(sound,CircleColorNames[choice],16+choice*54,23,48,32,delegate{SetCircleColor(choice);});colorButton.Font=new Font("Segoe UI",8);colorButton.BackColor=CircleColors[choice];colorButton.ForeColor=Color.Black;colorButton.AccessibleName=CircleColorNames[choice]+" pointer circle";circleColorButtons.Add(colorButton);}soundButton=SettingButton(sound,"Sound is off",304,23,150,32,delegate{soundEnabled=!soundEnabled;UpdateSoundButton();SaveSettings();if(soundEnabled)ClickSound.Play();});
  var position=Section("Position",319,66);SettingButton(position,"Position",103,23,240,32,delegate{ChoosePosition();});
  var startup=Section("Start automatically",393,79);var auto=new CheckBox(){Text="Start after Windows sign-in",ForeColor=Color.White,AutoSize=true,Location=new Point(16,23)};startup.Controls.Add(auto);
  try{using(var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey)){auto.Checked=key!=null && key.GetValue("OpenDwell")!=null;}}catch{}
@@ -386,7 +424,7 @@ class DwellClicker : Form {
  int pct=DwellPercent(clock.ElapsedMilliseconds,since,(int)delay.Value);progress.Value=latched?0:pct;
  UpdatePointerCircle(p,enabled||toolbar,latched?0:pct);
  TraceDwell(latched?"waiting for movement":"counting",latched?0:pct);
- if(pct>=100 && !latched){latched=true;ClearDwellDisplay();if(soundEnabled)System.Media.SystemSounds.Asterisk.Play();if(toolbar){if(target is CheckBox)((CheckBox)target).Checked=!((CheckBox)target).Checked;else ((Button)target).PerformClick();latched=true;return;}
+ if(pct>=100 && !latched){latched=true;ClearDwellDisplay();if(soundEnabled)ClickSound.Play();if(toolbar){if(target is CheckBox)((CheckBox)target).Checked=!((CheckBox)target).Checked;else ((Button)target).PerformClick();latched=true;return;}
  clickPoint=Cursor.Position;clickWindow=pointerRoot;
  BeginSelectedClick(IsRightHoldGame(pointerRoot)&&pointerRoot==GetAncestor(GetForegroundWindow(),2),now,SelectSender());
  anchor=Cursor.Position;
