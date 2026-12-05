@@ -22,7 +22,7 @@ Compatibility varies. Some games and protected applications reject simulated inp
 
 The public repository is [praprot-glitch/OpenDwell](https://github.com/praprot-glitch/OpenDwell), owned by the GitHub account [@praprot-glitch](https://github.com/praprot-glitch). Its default branch is `main`. The source is provided here for public review.
 
-The [release index](https://github.com/praprot-glitch/OpenDwell/releases) is the intended location for future downloads. No public binary release or signed download is currently provided by this project.
+Download the **unsigned Windows installer** from [Open Dwell on Storybook for All](https://storybookforall.com/dwell-clicker). The page provides its SHA-256 checksum. The installed `BUILDINFO.json` identifies the exact public source commit and payload hashes. A signed release is not available yet.
 
 Read [installation and uninstallation](docs/INSTALLATION.md). Use one dwell-clicking application at a time. Open Dwell starts with clicking OFF.
 

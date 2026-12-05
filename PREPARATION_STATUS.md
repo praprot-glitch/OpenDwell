@@ -16,8 +16,8 @@ The test script loads assemblies and private cursor resources without launching 
 
 ## Still required before an application/publication
 
-- Repository owner: the GitHub account `praprot-glitch`. Assign a consenting reviewer, release approver, and private support/security contacts; complete the remaining identity/evidence fields.
-- The approved initial source publication is complete: 31 project files on `main`. Establish a real public binary release/download page before claiming a released signed application.
+- Repository owner `praprot-glitch` has confirmed being the sole maintainer and release approver. Independent review is not claimed; private support/security contacts remain to be assigned.
+- Initial source publication and the installer-source addition are complete. An unsigned Windows installer is available at https://storybookforall.com/dwell-clicker . This is not a signed release.
 - Review asset/source ownership, license notices, signing policy, privacy policy, installation/removal instructions and application draft.
 - Provide truthful maintenance/community/reputation evidence. A new project may not qualify for Foundation signing.
 - The owner submits the actual application and responds to the Foundation's review. Approval and review time are not promised.
@@ -36,3 +36,7 @@ Repository creation and initial source publication are separate from service app
 Source commit: `32268380cf006bc82b51e64dc2ed2707940211af`.
 GitHub run: https://github.com/praprot-glitch/OpenDwell/actions/runs/47446715090 .
 Both administrator and optional UIAccess jobs completed successfully. Artifacts remain unsigned review builds. SignPath signing has not run, and its application remains unsubmitted.
+
+## First unsigned Windows installer
+
+The installer and short click sound were added in source commit `aa071dce94a6505a970f5b0d29426d5a5f697c27`. Both Windows CI variants passed at https://github.com/praprot-glitch/OpenDwell/actions/runs/47452019873 . The distributed installer is compiled locally from the public revision identified by its `BUILDINFO.json`; it is not represented as a downloaded CI binary. Private tests, metadata checks and a workspace-only payload extraction fixture passed. The normal administrator installer, upgrade, shortcuts and uninstall have not been tested interactively on a disposable Windows machine. Existing PC dwell-clicker installations were preserved.
