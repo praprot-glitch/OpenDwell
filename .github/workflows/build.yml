@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [administrator, uiaccess, store-baseline, store-uiaccess]
+        variant: [administrator, uiaccess, uiaccess-standard-user, store-baseline, store-uiaccess]
     steps:
       - name: Check out source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, verified 2026-12-04
@@ -31,12 +31,18 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $isStore = $env:BUILD_VARIANT -like 'store-*'
-          $uiAccess = $env:BUILD_VARIANT -in @('uiaccess', 'store-uiaccess')
-          .\scripts\Build.ps1 -OutputDirectory dist -Store:$isStore -UiAccess:$uiAccess
+          $uiAccess = $env:BUILD_VARIANT -in @('uiaccess', 'uiaccess-standard-user', 'store-uiaccess')
+          $asInvoker = $env:BUILD_VARIANT -eq 'uiaccess-standard-user'
+          .\scripts\Build.ps1 -OutputDirectory dist -Store:$isStore -UiAccess:$uiAccess -UiAccessAsInvoker:$asInvoker
 
       - name: Run private and pure checks
         shell: pwsh
-        run: .\scripts\Test.ps1 -BuildDirectory dist
+        env:
+          BUILD_VARIANT: ${{ matrix.variant }}
+        run: |
+          $asInvoker = $env:BUILD_VARIANT -eq 'uiaccess-standard-user'
+          .\scripts\Test.ps1 -BuildDirectory dist -ExpectUnelevatedUiAccess:$asInvoker
+          if ($asInvoker) { .\scripts\Test-1.0.8.ps1 -BuildDirectory dist }
 
       - name: Verify release metadata and manifest
         shell: pwsh
@@ -44,8 +50,9 @@ jobs:
           BUILD_VARIANT: ${{ matrix.variant }}
         run: |
           $isStore = $env:BUILD_VARIANT -like 'store-*'
-          $uiAccess = $env:BUILD_VARIANT -in @('uiaccess', 'store-uiaccess')
-          .\scripts\Verify-Release.ps1 -Path dist -Store:$isStore -RequireUIAccess:$uiAccess
+          $uiAccess = $env:BUILD_VARIANT -in @('uiaccess', 'uiaccess-standard-user', 'store-uiaccess')
+          $asInvoker = $env:BUILD_VARIANT -eq 'uiaccess-standard-user'
+          .\scripts\Verify-Release.ps1 -Path dist -Store:$isStore -RequireUIAccess:$uiAccess -ExpectUnelevatedUiAccess:$asInvoker
 
       - name: Store unsigned review artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4, verified 2026-12-04

@@ -12,8 +12,8 @@ dwell-clicking application should be active at a time. This installer does not
 remove, disable, or terminate Smartbox Dwell Clicker 2 or other accessibility apps.
 
 Open Dwell opens with clicking OFF. Starting it requests normal Windows
-administrator consent. Launching it after Setup is optional. Automatic sign-in
-startup remains an opt-in setting inside the app; Setup does not enable it.
+administrator consent. Setup offers immediate launch and startup after Windows
+sign-in; review and clear either option if unwanted.
 
 Your preferences and toolbar position are retained. The installer does not add
 services, drivers, firewall rules, certificates, or security exclusions.

@@ -1,5 +1,5 @@
 using System.Reflection;
-[assembly: AssemblyCompany("Open Dwell contributors")]
+[assembly: AssemblyCompany("Aleksander Praprotnik")]
 [assembly: AssemblyProduct("Open Dwell")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Open Dwell contributors")]
 [assembly: AssemblyTrademark("")]

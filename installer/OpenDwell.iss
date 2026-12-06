@@ -43,7 +43,7 @@ SetupMutex=OpenDwell.Installer.6B368A95
 AppName=Open Dwell
 AppVersion={#AppVersion}
 AppVerName=Open Dwell {#AppVersion}
-AppPublisher=Open Dwell contributors
+AppPublisher=Aleksander Praprotnik
 AppPublisherURL=https://github.com/praprot-glitch/OpenDwell
 AppSupportURL=https://github.com/praprot-glitch/OpenDwell/issues
 AppUpdatesURL=https://github.com/praprot-glitch/OpenDwell/releases
@@ -60,7 +60,9 @@ SolidCompression=yes
 WizardStyle=modern
 DisableWelcomePage=no
 SetupIconFile={#AppIcon}
-LicenseFile={#PayloadDir}\LICENSE.txt
+#ifndef InstallerTest
+LicenseFile={#PayloadDir}\EULA.txt
+#endif
 InfoBeforeFile=InfoBefore.txt
 UninstallDisplayName=Open Dwell
 UninstallDisplayIcon={app}\OpenDwell.exe
@@ -70,7 +72,7 @@ RestartApplications=no
 VersionInfoVersion={#AppFileVersion}
 VersionInfoProductName=Open Dwell
 VersionInfoProductVersion={#AppFileVersion}
-VersionInfoCompany=Open Dwell contributors
+VersionInfoCompany=Aleksander Praprotnik
 VersionInfoDescription=Open Dwell Setup
 VersionInfoCopyright=Copyright (c) 2026 Open Dwell contributors
 
@@ -80,12 +82,17 @@ WelcomeLabel2=This will install Open Dwell [name/ver] on your computer.%n%nThis 
 #ifndef InstallerTest
 [Tasks]
 Name: desktopicon; Description: "Create a &desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: checkedonce
+Name: autostart; Description: "Start Open Dwell after Windows sign-in"; GroupDescription: "Startup:"; Flags: checkedonce
+
+[Registry]
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "OpenDwell"; ValueData: """{app}\OpenDwell-Startup.exe"""; Tasks: autostart
 #endif
 
 [Files]
 Source: "{#PayloadDir}\OpenDwell.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PayloadDir}\OpenDwell-Startup.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PayloadDir}\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#PayloadDir}\EULA.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PayloadDir}\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PayloadDir}\PRIVACY.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PayloadDir}\SECURITY.md"; DestDir: "{app}"; Flags: ignoreversion
@@ -103,7 +110,7 @@ Name: "{group}\Uninstall Open Dwell"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\Open Dwell"; Filename: "{app}\OpenDwell-Startup.exe"; WorkingDir: "{app}"; IconFilename: "{app}\OpenDwell.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\OpenDwell-Startup.exe"; WorkingDir: "{app}"; Description: "Launch Open Dwell"; Flags: postinstall nowait skipifsilent unchecked runasoriginaluser
+Filename: "{app}\OpenDwell-Startup.exe"; WorkingDir: "{app}"; Description: "Start Open Dwell now"; Flags: postinstall nowait skipifsilent runasoriginaluser
 #endif
 
 [Code]
@@ -120,6 +127,18 @@ begin
 end;
 
 #ifndef InstallerTest
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  StartupValue, OwnedStartupCommand: String;
+begin
+  if (CurStep = ssPostInstall) and not WizardIsTaskSelected('autostart') then begin
+    OwnedStartupCommand := '"' + ExpandConstant('{app}\OpenDwell-Startup.exe') + '"';
+    if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'OpenDwell', StartupValue) then
+      if CompareText(Trim(StartupValue), OwnedStartupCommand) = 0 then
+        RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'OpenDwell');
+  end;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   StartupValue: String;

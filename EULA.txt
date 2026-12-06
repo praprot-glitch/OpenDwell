@@ -1,0 +1,97 @@
+﻿OPEN DWELL - LICENČNA POGODBA ZA KONČNEGA UPORABNIKA (EULA)
+Različica: 1.1; datum: 6. december 2026
+
+SLOVENŠČINA
+
+1. Popolnoma brezplačen program
+Uradne izdaje Open Dwell so brezplačne za osebno in poslovno uporabo.
+Za uporabo uradne izdaje ni licenčnine, naročnine, plačljive aktivacije ali
+poskusnega obdobja. Nobena funkcija ni zaklenjena za plačilom. Ta pogodba ne
+ustvarja plačilne obveznosti, samodejnega podaljševanja ali obveznega nakupa.
+
+2. Odprta koda in licenca MIT
+Open Dwell je na voljo pod licenco MIT. Celotno izvirno besedilo licence MIT
+je navedeno na koncu te datoteke in tudi v ločeni datoteki LICENSE.txt.
+Ta EULA pojasnjuje brezplačno uradno distribucijo in uporabo. Ne nadomešča
+licence MIT, ne dodaja omejitev in ne zmanjšuje pravic, ki jih MIT dovoljuje,
+vključno z uporabo, kopiranjem, spreminjanjem in nadaljnjo distribucijo.
+Če se besedili razlikujeta, za licenčne pravice velja izvirna licenca MIT.
+Določba o brezplačni uradni izdaji ne omejuje pravic tretjih oseb po MIT.
+Pri kopiranju ohrani obvestilo o avtorskih pravicah in besedilo licence MIT.
+
+3. Uporaba in nastavitve
+Open Dwell izvede miškina dejanja glede na položaj kazalca in nastavitve
+čakanja. Pred uporabo preveri nastavitve; klikanje lahko izključiš z gumbom
+OFF. Odstranitev je na voljo v Windowsovem seznamu nameščenih programov.
+
+4. Distribucijske različice in digitalni podpisi
+Izvorne in pregledne različice so lahko nepodpisane. Različica z UIAccess
+potrebuje podpis, ki mu Windows zaupa, in ustrezno zaščiteno namestitev.
+Podatki o podpisu in morebitnih spremembah zaupanja v certifikate sodijo v
+navodila konkretnega namestitvenega paketa. Ta EULA ne uvaža certifikatov
+in ne predstavlja soglasja za takšno spremembo. Morebiten iztek certifikata
+je tehnična omejitev podpisa, ne plačljivo poskusno obdobje ali konec pravic MIT.
+
+5. Jamstva in zakonske pravice
+Veljajo pogoji o jamstvih in odgovornosti v spodnji licenci MIT. Nobena določba
+te EULA ne izključuje pravic, ki jih veljavna zakonodaja ne dovoljuje izključiti.
+Sprejem te pogodbe v setupu ne vključuje naročila, naročnine ali plačila.
+
+ENGLISH
+
+1. Completely free software
+Official Open Dwell releases are free for personal and business use. No licence
+fee, subscription, paid activation or trial period is required. No feature is
+locked behind a payment. This EULA creates no payment obligation, automatic
+renewal or mandatory purchase.
+
+2. Open source and the MIT licence
+Open Dwell is provided under the MIT licence. Its complete original text appears
+below and in LICENSE.txt. This EULA explains the free official distribution and
+use; it does not replace MIT, impose additional restrictions or reduce MIT rights,
+including use, copying, modification and redistribution. If the texts differ, the
+original MIT licence governs licensing rights. The free official release policy
+does not restrict third parties' rights under MIT. Keep the copyright and MIT
+licence notices when copying the software as required by that licence.
+
+3. Use and settings
+Open Dwell performs mouse actions according to pointer position and dwell
+settings. Review the settings before use; clicking can be stopped with OFF.
+Uninstallation is available through Windows Installed apps.
+
+4. Distribution editions and digital signatures
+Source and review builds may be unsigned. A UIAccess edition requires a
+Windows-trusted signature and an appropriately protected installation.
+Signing details and any certificate-trust changes belong in the specific
+installer's instructions. This EULA does not import certificates or give
+consent to a trust change. Certificate expiry is a technical signing limit,
+not a paid software trial or an expiry of MIT rights.
+
+5. Warranty and statutory rights
+The warranty and liability provisions in the MIT licence below apply. Nothing in
+this EULA excludes rights that applicable law does not allow to be excluded.
+Accepting this EULA in Setup does not place an order or start a subscription.
+
+COMPLETE ORIGINAL MIT LICENCE / CELOTNA IZVIRNA LICENCA MIT
+
+MIT License
+
+Copyright (c) 2026 Open Dwell contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

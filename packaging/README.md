@@ -1,10 +1,12 @@
 # Open Dwell
 
+Created by **Aleksander Praprotnik**.
+
 Free mouse-only dwell clicking for 64-bit Windows with .NET Framework 4.8.
 
 **This is an unsigned preparation/review build. SignPath approval and a signed public release are pending.** An unsigned UIAccess edition is not launchable as a supported installation. A future signed edition must first pass the signed/installed compatibility checks.
 
-Hold the pointer still to click. The toolbar provides ON/OFF, Left, Right, Double, Drag, Release, OSK, Settings and Close. Open Dwell starts OFF. Use only one dwell-clicking engine at a time.
+Hold the pointer still to click. The toolbar provides ON/OFF, Left, Right, Double, Drag, OSK, Settings and Close. Open Dwell starts OFF. Use only one dwell-clicking engine at a time.
 
 Read [INSTALLATION.md](INSTALLATION.md) before installation or removal. It describes administrator consent, protected installation for future UIAccess builds, optional startup, and uninstall steps. [PRIVACY.md](PRIVACY.md) describes local settings, diagnostics and cursor recovery.
 

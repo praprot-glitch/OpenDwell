@@ -68,15 +68,19 @@ jobs:
 
       - name: Build the UIAccess variant from source
         shell: pwsh
-        run: .\scripts\Build.ps1 -OutputDirectory dist -UiAccess
+        run: .\scripts\Build.ps1 -OutputDirectory dist -UiAccess -UiAccessAsInvoker
 
       - name: Run private and pure checks
         shell: pwsh
-        run: .\scripts\Test.ps1 -BuildDirectory dist
+        run: .\scripts\Test.ps1 -BuildDirectory dist -ExpectUnelevatedUiAccess
+
+      - name: Verify toolbar placement and exit behavior
+        shell: pwsh
+        run: .\scripts\Test-1.0.8.ps1 -BuildDirectory dist
 
       - name: Verify unsigned input metadata and UIAccess manifest
         shell: pwsh
-        run: .\scripts\Verify-Release.ps1 -Path dist -RequireUIAccess
+        run: .\scripts\Verify-Release.ps1 -Path dist -RequireUIAccess -ExpectUnelevatedUiAccess
 
       - name: Read the version constrained by the artifact configuration
         id: version
@@ -125,7 +129,7 @@ jobs:
         env:
           EXPECTED_SIGNER_SUBJECT: ${{ vars.SIGNPATH_EXPECTED_SIGNER_SUBJECT }}
         run: |
-          .\scripts\Verify-Release.ps1 -Path signed -RequireSigned -RequireUIAccess `
+          .\scripts\Verify-Release.ps1 -Path signed -RequireSigned -RequireUIAccess -ExpectUnelevatedUiAccess `
             -ExpectedSignerSubject $env:EXPECTED_SIGNER_SUBJECT
 
       - name: Store verified signed review artifact

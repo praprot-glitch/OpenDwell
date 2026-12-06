@@ -14,13 +14,18 @@ Prepared for initial source publication at https://github.com/praprot-glitch/Ope
 
 The test script loads assemblies and private cursor resources without launching the GUI or injecting real input. These checks do not prove interactive compatibility. Local builds use the installed framework compiler; differing PE timestamps are expected.
 
-## Still required before an application/publication
+## Current provider status and remaining prerequisites
+
+The initial Foundation application has been submitted and reviewed, without
+approval. A follow-up eligibility inquiry is pending. Correspondence remains
+private. Technical readiness does not establish the public adoption and
+independent recognition needed for a future reapplication.
 
 - Repository owner `praprot-glitch` has confirmed being the sole maintainer and release approver. Independent review is not claimed; private support/security contacts remain to be assigned.
 - Initial source publication and the installer-source addition are complete. An unsigned Windows installer is available at https://storybookforall.com/dwell-clicker . This is not a signed release.
 - Review asset/source ownership, license notices, signing policy, privacy policy, installation/removal instructions and application draft.
 - Provide truthful maintenance/community/reputation evidence. A new project may not qualify for Foundation signing.
-- The owner submits the actual application and responds to the Foundation's review. Approval and review time are not promised.
+- Respond to the pending eligibility inquiry and reapply only with material new evidence or a provider-approved route. Approval and review time are not promised.
 
 ## After provider approval
 

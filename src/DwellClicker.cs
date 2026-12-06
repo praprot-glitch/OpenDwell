@@ -43,6 +43,41 @@ static class ClickSound {
    throw new InvalidOperationException("Click sound must be a short, fading tick.");
  }
 }
+// Pure placement policy shared by presets, free dragging and saved positions.
+static class ToolbarPlacement {
+ public static readonly Size WideSize=new Size(474,58),TallSize=new Size(64,428);
+ public struct Result{public Point Location;public bool Horizontal;public string Edge;}
+ static Point Clamp(Rectangle area,Size size,Point p){return new Point(Math.Max(area.Left,Math.Min(p.X,area.Right-size.Width)),Math.Max(area.Top,Math.Min(p.Y,area.Bottom-size.Height)));}
+ public static Result Grid(Rectangle area,int col,int row){
+  if(col<0||col>2||row<0||row>2)throw new ArgumentOutOfRangeException();
+  bool wide=col==1&&row!=1;Size size=wide?WideSize:TallSize;
+  return new Result{Horizontal=wide,Edge=wide?(row==0?"Top":"Bottom"):"None",Location=PositionPicker.Destination(area,size,col,row)};
+ }
+ public static Result AfterMove(Rectangle area,Rectangle before){
+  long top=Math.Abs((long)before.Top-area.Top),bottom=Math.Abs((long)before.Bottom-area.Bottom);
+  bool center=Math.Abs(((long)before.Left+before.Width/2)-((long)area.Left+area.Width/2))<=40;
+  bool nearTop=before.Top<=area.Top+20,nearBottom=before.Bottom>=area.Bottom-20;
+  if(center&&(nearTop||nearBottom))return Grid(area,1,nearTop&&(!nearBottom||top<=bottom)?0:2);
+  return new Result{Horizontal=false,Edge="None",Location=Clamp(area,TallSize,before.Location)};
+ }
+}
+sealed class ToolbarDragState {
+ Point offset,anchor;public bool Active{get;private set;}public long StillSince{get;private set;}
+ public void Begin(Point pointer,Point location,long now){offset=new Point(pointer.X-location.X,pointer.Y-location.Y);anchor=pointer;StillSince=now;Active=true;}
+ public Point Observe(Point pointer,long now,int tolerance){
+  if(!Active)throw new InvalidOperationException("Toolbar drag has not started.");
+  long dx=(long)pointer.X-anchor.X,dy=(long)pointer.Y-anchor.Y;
+  if(dx*dx+dy*dy>(long)tolerance*tolerance){anchor=pointer;StillSince=now;}
+  return new Point(pointer.X-offset.X,pointer.Y-offset.Y);
+ }
+ public bool ReadyToDrop(long now,int dwell){return Active&&now-StillSince>=dwell;}
+ public void End(){Active=false;}
+}
+static class ShutdownPolicy {
+ public const uint Level=0x100,Flags=1;
+ [DllImport("kernel32.dll",SetLastError=true)]static extern bool SetProcessShutdownParameters(uint level,uint flags);
+ public static void Apply(){SetProcessShutdownParameters(Level,Flags);}
+}
 class DwellClicker : Form {
  [StructLayout(LayoutKind.Sequential)] struct MI {public int x,y; public uint data,flags,time;public UIntPtr extra;}
  [StructLayout(LayoutKind.Sequential)] struct INPUT {public uint type;public MI mi;}
@@ -52,27 +87,73 @@ class DwellClicker : Form {
  Timer timer=new Timer(); Stopwatch clock=Stopwatch.StartNew(); Point anchor,clickPoint; long since; bool enabled=false,latched=false; string mode="Left"; Control hovered,clickedControl;bool awaitingMovement=true;Point launchPointer=Cursor.Position;int movementToArm=16;
  string lockedMode; const bool GameModeAlways=true;
  CheckBox repeat=new CheckBox(),snap=new CheckBox(),visual=new CheckBox(); bool soundEnabled=true,settingsReady=false; NumericUpDown delay=new NumericUpDown(),radius=new NumericUpDown(),hold=new NumericUpDown(); Label status=new Label(); ProgressBar progress=new ProgressBar(); Button pause; Indicator ring=new Indicator();SystemCursorRing nativePointerRing=new SystemCursorRing(); string config=OpenDwellRuntime.SettingsPath;
- [STAThread] static void Main(string[] args){try{if(SystemCursorRing.TryRunWatchdog(args))return;Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);RunSingleInstance(args);}catch(Exception ex){try{OpenDwellRuntime.WriteAllText(OpenDwellRuntime.ErrorLogPath,ex.ToString());}catch{}Environment.ExitCode=10;}} static void RunSingleInstance(string[] args){if(args.Length>0){if(!OpenDwellCommandLine.IsUtility(args)){Environment.ExitCode=11;return;}Run(args);return;}bool created;string name="Local\\OpenDwell.User."+System.Security.Principal.WindowsIdentity.GetCurrent().User.Value;System.Threading.Mutex singleton;try{singleton=new System.Threading.Mutex(true,name,out created);}catch(UnauthorizedAccessException){if(OpenDwellRuntime.IsStoreBuild)return;throw;}using(singleton){if(!created)return;try{Run(args);}finally{singleton.ReleaseMutex();}}} static void Run(string[] args){SetProcessDPIAware();Application.EnableVisualStyles(); if(args.Length>0 && args[0]=="--self-test"){GamePointerSynchronizer.SelfTest();RelativeGameMotion.SelfTest();SystemCursorRing.SelfTest();if(Marshal.SizeOf(typeof(INPUT))!=(IntPtr.Size==8?40:28))Environment.Exit(1);using(var check=new DwellClicker()){check.timer.Stop();check.SelfTestForegroundRearm();var testArea=new Rectangle(-1920,40,1920,1040);for(int row=0;row<3;row++)for(int col=0;col<3;col++){var dest=PositionPicker.Destination(testArea,check.Size,col,row);if(!testArea.Contains(new Rectangle(dest,check.Size)))Environment.Exit(5);if(col==0 && dest.X!=testArea.Left)Environment.Exit(6);if(row==2 && dest.Y+check.Height!=testArea.Bottom)Environment.Exit(7);}var nativeHandle=check.Handle;if(!check.rawRegistered)Environment.Exit(9);if(check.toolbar.Controls.Count!=9)Environment.Exit(8);if(check.enabled || check.pause.Text!="Start")Environment.Exit(2);check.Toggle();if(!check.enabled || check.pause.Text!="Stop")Environment.Exit(3);check.Toggle();if(check.enabled || check.pause.Text!="Start" || check.drag || check.pulse.Busy)Environment.Exit(4);}return;} if(args.Length>1 && (args[0]=="--preview" || args[0]=="--preview-settings" || args[0]=="--preview-games" || args[0]=="--preview-active" || args[0]=="--preview-horizontal" || args[0]=="--preview-circle" || args[0]=="--preview-locked")){OpenDwellRuntime.ConfigurePreviewData(args[1]);using(var f=new DwellClicker()){f.timer.Stop();if(f.topmostKeeper!=null)f.topmostKeeper.Dispose();if(args[0]=="--preview-active")f.Toggle();if(args[0]=="--preview-locked"){f.ApplyOrientation(true);f.SelectMode("Right");f.SelectMode("Right");f.Toggle();}if(args[0]=="--preview-horizontal"){f.ApplyOrientation(true);f.Toggle();}f.Show();f.PerformLayout();if(args[0]=="--preview-circle"){if(args.Length>2&&args[2]=="--game-pointer")f.ring.SetFrame(new Rectangle(CenteredCirclePosition(new Size(42,42),new Point(200,200)),new Size(42,42)),new Point(200,200),true);f.ring.Value=50;f.ring.Show();}if(args[0]=="--preview-settings"){f.settings.Show(f);}if(args[0]=="--preview-games"){f.gameSettings.Show(f);}Application.DoEvents();Form view=args[0]=="--preview-circle"?f.ring:args[0]=="--preview-games"?f.gameSettings:(args[0]=="--preview-settings"?f.settings:f);using(var bmp=new Bitmap(view.Width,view.Height)){view.DrawToBitmap(bmp,new Rectangle(0,0,view.Width,view.Height));if(args[0]=="--preview-circle")bmp.MakeTransparent(f.ring.TransparencyKey);bmp.Save(args[1]);}}return;} using(var live=new DwellClicker()){try{Application.Run(live);}finally{try{live.Release();}finally{live.nativePointerRing.Dispose();}}}}
+ [STAThread] static void Main(string[] args){try{if(SystemCursorRing.TryRunWatchdog(args))return;Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);RunSingleInstance(args);}catch(Exception ex){try{OpenDwellRuntime.WriteAllText(OpenDwellRuntime.ErrorLogPath,ex.ToString());}catch{}Environment.ExitCode=10;}} static void RunSingleInstance(string[] args){if(args.Length>0){if(!OpenDwellCommandLine.IsUtility(args)){Environment.ExitCode=11;return;}Run(args);return;}bool created;string name="Local\\OpenDwell.User."+System.Security.Principal.WindowsIdentity.GetCurrent().User.Value;System.Threading.Mutex singleton;try{singleton=new System.Threading.Mutex(true,name,out created);}catch(UnauthorizedAccessException){if(OpenDwellRuntime.IsStoreBuild)return;throw;}using(singleton){if(!created)return;try{Run(args);}finally{singleton.ReleaseMutex();}}} static void Run(string[] args){SetProcessDPIAware();Application.EnableVisualStyles(); if(args.Length>0 && args[0]=="--self-test"){GamePointerSynchronizer.SelfTest();RelativeGameMotion.SelfTest();SystemCursorRing.SelfTest();if(Marshal.SizeOf(typeof(INPUT))!=(IntPtr.Size==8?40:28))Environment.Exit(1);using(var check=new DwellClicker()){check.timer.Stop();check.SelfTestForegroundRearm();var testArea=new Rectangle(-1920,40,1920,1040);for(int row=0;row<3;row++)for(int col=0;col<3;col++){var dest=PositionPicker.Destination(testArea,check.Size,col,row);if(!testArea.Contains(new Rectangle(dest,check.Size)))Environment.Exit(5);if(col==0 && dest.X!=testArea.Left)Environment.Exit(6);if(row==2 && dest.Y+check.Height!=testArea.Bottom)Environment.Exit(7);}var nativeHandle=check.Handle;if(!check.rawRegistered)Environment.Exit(9);if(check.toolbar.Controls.Count!=8)Environment.Exit(8);if(check.enabled || check.pause.Text!="Start")Environment.Exit(2);check.Toggle();if(!check.enabled || check.pause.Text!="Stop")Environment.Exit(3);check.Toggle();if(check.enabled || check.pause.Text!="Start" || check.drag || check.pulse.Busy)Environment.Exit(4);}return;} if(args.Length>1 && (args[0]=="--preview" || args[0]=="--preview-light" || args[0]=="--preview-settings-light" || args[0]=="--preview-settings" || args[0]=="--preview-games" || args[0]=="--preview-active" || args[0]=="--preview-horizontal" || args[0]=="--preview-circle" || args[0]=="--preview-locked")){OpenDwellRuntime.ConfigurePreviewData(args[1]);using(var f=new DwellClicker()){f.timer.Stop();if(args[0]=="--preview-light"||args[0]=="--preview-settings-light"){f.lightTheme=true;f.ApplyTheme();}if(f.topmostKeeper!=null)f.topmostKeeper.Dispose();if(args[0]=="--preview-active")f.Toggle();if(args[0]=="--preview-locked"){f.ApplyOrientation(true);f.SelectMode("Right");f.SelectMode("Right");f.Toggle();}if(args[0]=="--preview-horizontal"){f.ApplyOrientation(true);f.Toggle();}f.Show();f.PerformLayout();if(args[0]=="--preview-circle"){if(args.Length>2&&args[2]=="--game-pointer")f.ring.SetFrame(new Rectangle(CenteredCirclePosition(new Size(42,42),new Point(200,200)),new Size(42,42)),new Point(200,200),true);f.ring.Value=50;f.ring.Show();}if(args[0]=="--preview-settings"||args[0]=="--preview-settings-light"){f.settings.Show(f);}if(args[0]=="--preview-games"){f.gameSettings.Show(f);}Application.DoEvents();Form view=args[0]=="--preview-circle"?f.ring:args[0]=="--preview-games"?f.gameSettings:((args[0]=="--preview-settings"||args[0]=="--preview-settings-light")?f.settings:f);using(var bmp=new Bitmap(view.Width,view.Height)){view.DrawToBitmap(bmp,new Rectangle(0,0,view.Width,view.Height));if(args[0]=="--preview-circle")bmp.MakeTransparent(f.ring.TransparencyKey);bmp.Save(args[1]);}}return;} using(var live=new DwellClicker()){try{Application.Run(live);}finally{try{live.Release();}finally{live.nativePointerRing.Dispose();}}}}
  ToolbarTopmostKeeper topmostKeeper; FlowLayoutPanel toolbar; Label grip; bool horizontal,movingToolbar,placingToolbar; Point? unclippedLocation; string dockEdge="None"; Form settings; PositionPicker positions=new PositionPicker(); Timer positionSaveTimer=new Timer(); bool positionReady; string positionFile=OpenDwellRuntime.PositionPath;
- public DwellClicker(){Text="Open Dwell • paused";TopMost=true;ClientSize=new Size(64,478);ShowIcon=true;FormBorderStyle=FormBorderStyle.None;ClientSize=new Size(64,478);MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;BackColor=Color.FromArgb(18,18,18);Font=new Font("Segoe UI",10);AutoScaleMode=AutoScaleMode.None;MinimumSize=new Size(64,478);MaximumSize=MinimumSize;ClientSize=MinimumSize;
- var panel=new FlowLayoutPanel(){Location=new Point(0,18),Size=new Size(64,460),FlowDirection=FlowDirection.TopDown,WrapContents=false,Padding=new Padding(4)};toolbar=panel;Controls.Add(panel);grip=new Label(){Text="•••",ForeColor=Color.White,TextAlign=ContentAlignment.MiddleCenter,Bounds=new Rectangle(0,0,64,18)};grip.MouseDown+=delegate(object sender,MouseEventArgs e){if(e.Button==MouseButtons.Left){Release();movingToolbar=true;UpdatePointerCircle(Cursor.Position,enabled,0);try{ReleaseCapture();SendMessage(Handle,0xA1,new IntPtr(2),IntPtr.Zero);}finally{movingToolbar=false;FinishToolbarMove();}}};Controls.Add(grip);
+ public DwellClicker(){ShutdownPolicy.Apply();Text="Open Dwell • paused";ShowInTaskbar=false;Opacity=0.99;ClientSize=new Size(64,428);ShowIcon=true;FormBorderStyle=FormBorderStyle.None;ClientSize=new Size(64,428);MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;BackColor=Color.FromArgb(18,18,18);Font=new Font("Segoe UI",10);AutoScaleMode=AutoScaleMode.None;MinimumSize=new Size(64,428);MaximumSize=MinimumSize;ClientSize=MinimumSize;
+ var panel=new FlowLayoutPanel(){Location=new Point(0,18),Size=new Size(64,410),FlowDirection=FlowDirection.TopDown,WrapContents=false,Padding=new Padding(4)};toolbar=panel;Controls.Add(panel);grip=new Label(){Text="•••",ForeColor=Color.White,TextAlign=ContentAlignment.MiddleCenter,Bounds=new Rectangle(0,0,64,18)};grip.MouseDown+=delegate(object sender,MouseEventArgs e){if(e.Button==MouseButtons.Left){toolbarDrag.End();Release();movingToolbar=true;UpdatePointerCircle(Cursor.Position,enabled,0);try{ReleaseCapture();SendMessage(Handle,0xA1,new IntPtr(2),IntPtr.Zero);}finally{movingToolbar=false;FinishToolbarMove();}}};Controls.Add(grip);
  pause=Btn("Start",delegate{Toggle();});panel.Controls.Add(pause);
  foreach(string m in new[]{"Left","Right","Double","Drag"}){string choice=m;panel.Controls.Add(Btn(m,delegate{SelectMode(choice);}));}
- panel.Controls.Add(Btn("Release",delegate{ReleaseAllButtons(SelectSender());}));
  var oskButton=Btn("OSK",delegate{Release();nativePointerRing.Restore();try{ToggleOsk();}catch(Exception ex){MessageBox.Show(this,"Could not show or hide Windows On-Screen Keyboard.\n"+ex.Message,"On-Screen Keyboard",MessageBoxButtons.OK,MessageBoxIcon.Information);}Reset();});oskButton.AccessibleDescription="Show or hide Windows On-Screen Keyboard";panel.Controls.Add(oskButton);
  panel.Controls.Add(Btn("Settings",delegate{Release();if(settings.Visible)settings.Hide();else ShowPopup(settings);Reset();}));
- panel.Controls.Add(Btn("Close",delegate{Close();}));
+ panel.Controls.Add(Btn("Close",delegate{RequestExit();}));
  try{Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);}catch{}ApplyOrientation(false);BuildSettings();BuildGameSettings();HookInputs(this);HookInputs(settings);HookInputs(gameSettings);
  try{LoadPreferences(File.ReadAllLines(config));}catch{}
- settingsReady=true;UpdateSoundButton();UpdateCircleColors();RefreshModeButtons();
+ try{lightTheme=string.Equals(File.ReadAllText(OpenDwellRuntime.ThemePath).Trim(),"Light",StringComparison.OrdinalIgnoreCase);}catch{}
+ settingsReady=true;UpdateSoundButton();UpdateCircleColors();RefreshModeButtons();ApplyTheme();
  RestorePosition();
  positionSaveTimer.Interval=350;positionSaveTimer.Tick+=delegate{positionSaveTimer.Stop();SavePosition();};
  Shown+=delegate{positionReady=true;};LocationChanged+=delegate{if(positionReady && !placingToolbar && !movingToolbar && WindowState==FormWindowState.Normal){positionSaveTimer.Stop();positionSaveTimer.Start();}};
  anchor=Cursor.Position;since=clock.ElapsedMilliseconds;timer.Interval=20;timer.Tick+=Tick;timer.Start();
- topmostKeeper=new ToolbarTopmostKeeper(this,delegate{return settings.Visible || gameSettings.Visible || positions.Visible;},ring);
- FormClosing+=delegate{positionSaveTimer.Stop();if(positionReady)SavePosition();timer.Stop();Release();nativePointerRing.Dispose();positions.Close();ring.Close();SaveSettings();};
+ grip.AccessibleName="Move toolbar";grip.AccessibleDescription="Select Drag, then dwell here to move the toolbar. Move to a new position and hold still to drop.";
+ topmostKeeper=new ToolbarTopmostKeeper(this,delegate{return settings.Visible || gameSettings.Visible || positions.Visible || ExitPromptVisible;},ring);
+ FormClosing+=delegate(object sender,FormClosingEventArgs e){if(ExitNeedsConfirmation(e.CloseReason,exitConfirmed)){e.Cancel=true;if(IsHandleCreated)BeginInvoke((Action)RequestExit);return;}positionSaveTimer.Stop();if(positionReady)SavePosition();timer.Stop();toolbarDrag.End();Release();nativePointerRing.Dispose();positions.Close();if(exitConfirmation!=null)exitConfirmation.Dispose();ring.Close();SaveSettings();};
  }
- Button soundButton;
+ Button soundButton,darkThemeButton,lightThemeButton;bool lightTheme;
+ Form exitConfirmation;bool exitConfirmed;ToolbarDragState toolbarDrag=new ToolbarDragState();
+ bool ExitPromptVisible{get{return exitConfirmation!=null&&!exitConfirmation.IsDisposed&&exitConfirmation.Visible;}}
+ static bool ExitNeedsConfirmation(CloseReason reason,bool confirmed){return reason==CloseReason.UserClosing&&!confirmed;}
+ void RequestExit(){
+  if(IsDisposed||Disposing||exitConfirmed)return;
+  Release();toolbarDrag.End();if(ExitPromptVisible)return;
+  settings.Hide();gameSettings.Hide();positions.Close();
+  if(exitConfirmation==null){
+   exitConfirmation=new Form(){Text="Exit Open Dwell?",ClientSize=new Size(410,168),FormBorderStyle=FormBorderStyle.FixedToolWindow,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false,TopMost=true,Font=Font,StartPosition=FormStartPosition.Manual};
+   var message=new Label(){Text="Do you really want to exit Open Dwell?\nAutomatic clicking will stop.",Bounds=new Rectangle(18,18,374,60)};
+   var cancel=new Button(){Text="Cancel / Stay",Bounds=new Rectangle(18,99,176,46)};
+   var confirm=new Button(){Text="Yes, exit",Bounds=new Rectangle(214,99,176,46)};
+   cancel.Click+=delegate{exitConfirmation.Hide();FinishPlacement(false);};
+   confirm.Click+=delegate{exitConfirmed=true;exitConfirmation.Hide();Close();};
+   exitConfirmation.Controls.AddRange(new Control[]{message,cancel,confirm});HookInputs(exitConfirmation);
+   exitConfirmation.FormClosing+=delegate(object sender,FormClosingEventArgs e){if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;exitConfirmation.Hide();FinishPlacement(false);}};
+  }
+  ApplyThemeTo(exitConfirmation);ShowPopup(exitConfirmation);FinishPlacement(false);
+ }
+ void BeginToolbarDrag(Point pointer,long now){Release();toolbarDrag.Begin(pointer,Location,now);clickedControl=null;latched=false;ClearDwellDisplay();}
+ bool TickToolbarDrag(long now){
+  if(!toolbarDrag.Active)return false;
+  Point pointer=Cursor.Position;Point requested=toolbarDrag.Observe(pointer,now,(int)radius.Value);
+  var area=Screen.FromPoint(pointer).WorkingArea;placingToolbar=true;try{Location=ClampPosition(area,Size,requested);}finally{placingToolbar=false;}
+  int percent=DwellPercent(now,toolbarDrag.StillSince,(int)delay.Value);UpdatePointerCircle(pointer,true,percent);
+  if(toolbarDrag.ReadyToDrop(now,(int)delay.Value)){toolbarDrag.End();FinishToolbarMove();}
+  return true;
+ }
+ void SetTheme(bool light){lightTheme=light;ApplyTheme();try{OpenDwellRuntime.WriteAllText(OpenDwellRuntime.ThemePath,light?"Light":"Dark");}catch{status.Text="Could not save appearance preference.";}}
+ void ApplyTheme(){
+  foreach(Control surface in new Control[]{this,settings,gameSettings})if(surface!=null)ApplyThemeTo(surface);
+  positions.LightTheme=lightTheme;
+  foreach(var button in new[]{darkThemeButton,lightThemeButton})if(button!=null){bool chosen=button==lightThemeButton?lightTheme:!lightTheme;button.FlatAppearance.BorderSize=chosen?2:1;button.FlatAppearance.BorderColor=chosen?Color.FromArgb(25,160,70):Color.FromArgb(120,120,120);button.AccessibleDescription=chosen?"Selected appearance":"Select appearance";}
+  if(darkThemeButton!=null)darkThemeButton.Text=lightTheme?"Dark":"✓ Dark";
+  if(lightThemeButton!=null)lightThemeButton.Text=lightTheme?"✓ White":"White";
+ }
+ void ApplyThemeTo(Control control){
+  if(circleColorButtons.Contains(control as Button))return;
+  control.ForeColor=lightTheme?Color.FromArgb(24,24,24):Color.White;
+  control.BackColor=control is Button||control is NumericUpDown?(lightTheme?Color.FromArgb(232,232,232):Color.FromArgb(43,43,43)):(lightTheme?Color.FromArgb(248,248,248):Color.FromArgb(18,18,18));
+  if(control==targetPreview)control.BackColor=Color.FromArgb(32,32,32);
+  var icon=control as IconButton;if(icon!=null)icon.LightTheme=lightTheme;
+  foreach(Control child in control.Controls)ApplyThemeTo(child);
+  control.Invalidate();
+ }
  #if !STORE_BUILD
  static string StartupCommand(){return "\""+Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"OpenDwell-Startup.exe")+"\"";}
  const string RunKey="Software\\Microsoft\\Windows\\CurrentVersion\\Run";
@@ -99,7 +180,7 @@ class DwellClicker : Form {
  Button SettingButton(Control parent,string text,int x,int y,int w,int h,Action action){var b=new Button(){Text=text,BackColor=Color.FromArgb(43,43,43),ForeColor=Color.White,FlatStyle=FlatStyle.Flat};b.SetBounds(x,y,w,h);b.Click+=delegate{action();};parent.Controls.Add(b);return b;}
  static string SecondsText(decimal milliseconds){return (milliseconds/1000m).ToString("0.0#",System.Globalization.CultureInfo.InvariantCulture)+" s";}
  void BuildSettings(){
- settings=new Form(){Text="Open Dwell — Settings • Free",ClientSize=new Size(500,680),FormBorderStyle=FormBorderStyle.FixedToolWindow,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false,TopMost=true,StartPosition=FormStartPosition.Manual,BackColor=BackColor,Font=Font};
+ settings=new Form(){Text="Open Dwell — Settings • Free",ClientSize=new Size(500,710),FormBorderStyle=FormBorderStyle.FixedToolWindow,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false,TopMost=true,StartPosition=FormStartPosition.Manual,BackColor=BackColor,Font=Font};
  radius.Minimum=2;radius.Maximum=100;radius.Value=15;delay.Minimum=250;delay.Maximum=5000;delay.Value=800;hold.Minimum=10;hold.Maximum=500;hold.Value=60;
  var target=Section("Target size",12,112);var preview=new Panel(){Location=new Point(12,25),Size=new Size(84,74)};target.Controls.Add(preview);targetPreview=preview;
  preview.Paint+=delegate(object sender,PaintEventArgs e){e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;int d=Math.Max(10,Math.Min(66,(int)radius.Value*2));using(var pen=new Pen(CircleColors[circleColorIndex],4))e.Graphics.DrawEllipse(pen,(84-d)/2,(74-d)/2,d,d);};
@@ -110,7 +191,9 @@ class DwellClicker : Form {
  SettingButton(dwell,"−",103,27,46,42,delegate{delay.Value=Math.Max(delay.Minimum,delay.Value-100);});SettingButton(dwell,"+",408,27,46,42,delegate{delay.Value=Math.Min(delay.Maximum,delay.Value+100);});
  Action updateDwell=delegate{dwellSlider.Value=(int)delay.Value;dwellText.Text=SecondsText(delay.Value);Reset();SaveSettings();};delay.ValueChanged+=delegate{updateDwell();};dwellSlider.ValueChanged+=delegate{delay.Value=dwellSlider.Value;};updateDwell();
  var sound=Section("Circle color / sound",245,66);for(int colorIndex=0;colorIndex<CircleColors.Length;colorIndex++){int choice=colorIndex;var colorButton=SettingButton(sound,CircleColorNames[choice],16+choice*54,23,48,32,delegate{SetCircleColor(choice);});colorButton.Font=new Font("Segoe UI",8);colorButton.BackColor=CircleColors[choice];colorButton.ForeColor=Color.Black;colorButton.AccessibleName=CircleColorNames[choice]+" pointer circle";circleColorButtons.Add(colorButton);}soundButton=SettingButton(sound,"Sound is off",304,23,150,32,delegate{soundEnabled=!soundEnabled;UpdateSoundButton();SaveSettings();if(soundEnabled)ClickSound.Play();});
- var position=Section("Position",319,66);SettingButton(position,"Position",103,23,240,32,delegate{ChoosePosition();});
+ var position=Section("Position / appearance",319,66);SettingButton(position,"Position",16,23,130,32,delegate{ChoosePosition();});
+ darkThemeButton=SettingButton(position,"Dark",162,23,130,32,delegate{SetTheme(false);});darkThemeButton.AccessibleName="Dark theme";
+ lightThemeButton=SettingButton(position,"White",308,23,146,32,delegate{SetTheme(true);});lightThemeButton.AccessibleName="White theme";
  var startup=Section("Start automatically",393,79);
 #if STORE_BUILD
  SettingButton(startup,"Windows startup settings…",16,21,278,30,delegate{try{OpenDwellRuntime.OpenStartupSettings();}catch(Exception ex){MessageBox.Show(settings,"Could not open Windows startup settings.\n"+ex.Message,"Startup",MessageBoxButtons.OK,MessageBoxIcon.Information);}});
@@ -126,6 +209,7 @@ class DwellClicker : Form {
  var lockHint=Caption(clicks,"Right / Double / Drag: select twice to lock. Left unlocks.",16,53,440,24);lockHint.Font=new Font("Segoe UI",9);
  Caption(clicks,"Press length",16,84,100,23);var pressText=Caption(clicks,SecondsText(hold.Value),237,84,80,23);SettingButton(clicks,"−",140,80,42,26,delegate{hold.Value=Math.Max(hold.Minimum,hold.Value-10);});SettingButton(clicks,"+",184,80,42,26,delegate{hold.Value=Math.Min(hold.Maximum,hold.Value+10);});hold.ValueChanged+=delegate{pressText.Text=SecondsText(hold.Value);SaveSettings();};
  status.SetBounds(16,600,468,29);status.ForeColor=Color.White;settings.Controls.Add(status);SettingButton(settings,"Game settings",16,634,150,34,delegate{Release();settings.Hide();ShowPopup(gameSettings);Reset();});Caption(settings,"All features free",185,639,180,25);SettingButton(settings,"OK",379,634,105,34,delegate{SaveSettings();settings.Hide();Reset();});
+ Caption(settings,"Created by Aleksander Praprotnik",16,677,468,24);
  settings.FormClosing+=delegate(object sender,FormClosingEventArgs e){if(e.CloseReason==CloseReason.UserClosing){e.Cancel=true;SaveSettings();settings.Hide();Reset();}};
  }
 
@@ -147,16 +231,39 @@ class DwellClicker : Form {
  NumericUpDown doubleGap=new NumericUpDown();Form gameSettings;MousePulse pulse=new MousePulse();bool rawMoved,rawRegistered;byte[] rawBuffer=new byte[256];Point? absoluteRaw;IntPtr lastForeground,clickWindow;string inputError="";
  bool drag {get{return pulse.Dragging;}}
  protected override bool ShowWithoutActivation {get{return true;}}
- protected override CreateParams CreateParams {get{var c=base.CreateParams;c.ExStyle|=0x00040000;return c;}}
+ // Use native TOPMOST: Form.TopMost activates during handle creation on .NET Framework.
+ // NOACTIVATE also excludes the toolbar from automatic foreground fallback.
+ protected override CreateParams CreateParams {get{var c=base.CreateParams;c.ExStyle=(c.ExStyle&~0x00040000)|0x08000000|0x8|0x80;return c;}}
  protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);rawRegistered=RegisterRawInputDevices(new[]{new RID(){page=1,usage=2,flags=0x100,target=Handle}},1,(uint)Marshal.SizeOf(typeof(RID)));}
  protected override void WndProc(ref Message m){
+ // Keep the dwell engine alive through the query phase. Windows still decides
+ // the final shutdown order and may terminate applications after WM_ENDSESSION.
+ if(m.Msg==0x11){m.Result=new IntPtr(1);return;}
+ if(m.Msg==0x16 && m.WParam==IntPtr.Zero){m.Result=IntPtr.Zero;return;}
  if(m.Msg==0x21){m.Result=new IntPtr(3);return;}
  if(m.Msg==0xFF){uint size=(uint)rawBuffer.Length;uint header=IntPtr.Size==8?24u:16u;uint got=GetRawInputData(m.LParam,0x10000003,rawBuffer,ref size,header);ObserveRaw(got,header);}
 
- base.WndProc(ref m);if(m.Msg==0x7E && topmostKeeper!=null)topmostKeeper.Refresh();
+ base.WndProc(ref m);if(m.Msg==0x7E && topmostKeeper!=null)topmostKeeper.DisplayChanged();
  }
  void ObserveRaw(uint got,uint header){if(got!=uint.MaxValue && got>=header+24 && BitConverter.ToUInt32(rawBuffer,0)==0){int start=(int)header;if(BitConverter.ToUInt32(rawBuffer,start+20)==0x4F444D53u)return;int x=BitConverter.ToInt32(rawBuffer,start+12),y=BitConverter.ToInt32(rawBuffer,start+16);if((BitConverter.ToUInt16(rawBuffer,start)&1)!=0){relativeGameMotion.Reset();var point=new Point(x,y);if(absoluteRaw.HasValue && absoluteRaw.Value!=point)rawMoved=true;absoluteRaw=point;}else{relativeGameMotion.Add(x,y);if(x!=0||y!=0)rawMoved=true;}}}
  Func<uint,bool> SelectSender(){bool old=legacy.Checked;return delegate(uint flags){return SendVia(flags,old);};}
+ static string InputTargetProcess(IntPtr root){uint pid;GetWindowThreadProcessId(root,out pid);try{using(var process=Process.GetProcessById((int)pid))return process.ProcessName;}catch{return "unknown";}}
+ bool TryDesktopClick(IntPtr root,long now){
+  string process=InputTargetProcess(root);CursorClip target;
+  bool fullscreen=!GetWindowRect(root,out target)||DesktopClickCompatibility.CoversMonitor(Rectangle.FromLTRB(target.Left,target.Top,target.Right,target.Bottom),Screen.FromHandle(root).Bounds);
+  bool batch=!legacy.Checked&&DesktopClickCompatibility.ShouldBatch(process,mode,fullscreen);
+  if(diagnostics&&clock.ElapsedMilliseconds<=DiagnosticDuration)try{OpenDwellRuntime.AppendAllText(OpenDwellRuntime.DiagnosticsLogPath,DateTime.UtcNow.ToString("o")+" clickTargetProcess="+process+" delivery="+(batch?"paired":"timed")+"\r\n");}catch{}
+  if(!batch)return false;
+  if(pulse.BeginPair(mode=="Right",mode=="Double",now,SendClickPair,delegate(uint flags){return SendVia(flags,false);}))CompleteClickSequence(Cursor.Position,clock.ElapsedMilliseconds);
+  return true;
+ }
+ uint SendClickPair(uint[] flags){
+  var inputs=new INPUT[flags.Length];for(int index=0;index<flags.Length;index++)inputs[index]=new INPUT(){type=0,mi=new MI(){flags=flags[index]}};
+  uint accepted=SendInput((uint)inputs.Length,inputs,Marshal.SizeOf(typeof(INPUT)));
+  if(diagnostics&&clock.ElapsedMilliseconds<=DiagnosticDuration)try{OpenDwellRuntime.AppendAllText(OpenDwellRuntime.DiagnosticsLogPath,DateTime.UtcNow.ToString("o")+" clickBatch requested="+inputs.Length+" accepted="+accepted+"\r\n");}catch{}
+  if(accepted!=(uint)inputs.Length){enabled=false;pause.Text="Start";inputError="Click incomplete. Move away, then turn ON to retry.";}
+  return accepted;
+ }
  bool IsSystemMouseGame(IntPtr root){uint pid;GetWindowThreadProcessId(root,out pid);if(root==supportedGameRoot&&pid==supportedGameProcess)return supportedGame;supportedGameRoot=root;supportedGameProcess=pid;supportedGame=false;try{using(var process=Process.GetProcessById((int)pid))supportedGame=string.Equals(process.ProcessName,"eurotrucks2",StringComparison.OrdinalIgnoreCase);}catch{}return supportedGame;}
  IntPtr rightHoldRoot;uint rightHoldProcess;bool rightHoldGame;long rightHoldStillSince;Point rightHoldAnchor;
  bool IsRightHoldGame(IntPtr root){if(root==IntPtr.Zero)return false;uint pid;GetWindowThreadProcessId(root,out pid);if(root==rightHoldRoot&&pid==rightHoldProcess)return rightHoldGame;rightHoldRoot=root;rightHoldProcess=pid;rightHoldGame=false;try{using(var process=Process.GetProcessById((int)pid))rightHoldGame=string.Equals(process.ProcessName,"SyberiaHD",StringComparison.OrdinalIgnoreCase);}catch{}return rightHoldGame;}
@@ -168,7 +275,7 @@ class DwellClicker : Form {
  rawMotion.Text="Locked-cursor movement check (advanced)";rawMotion.Checked=false;hideGameCircle.Text="Hide dwell circle outside the toolbar";hideGameCircle.Checked=false;legacy.Text="Legacy mouse input (optional alternative)";
  syncGame.Text="Synchronize ETS2 pointer (system mouse)";syncGame.Checked=true;
  Caption(gameSettings,"Game Mode: always ON",18,16,465,28);int y=50;foreach(var option in new[]{rawMotion,hideGameCircle,legacy,syncGame}){option.ForeColor=Color.White;option.SetBounds(18,y,465,28);gameSettings.Controls.Add(option);option.CheckedChanged+=delegate{Release();Reset();inputError="";gameSyncBlocked=false;SaveSettings();};y+=34;}
- Caption(gameSettings,"Game Mode is always ON. Mouse presses last at least 0.12 s.",18,199,465,40);
+ Caption(gameSettings,"Game Mode is always ON. Timed game presses last at least 0.12 s; desktop clicks use a press/release pair.",18,199,465,40);
  doubleGap.Minimum=40;doubleGap.Maximum=500;doubleGap.Value=100;Caption(gameSettings,"Double-click gap",18,244,160,25);var gapLabel=Caption(gameSettings,SecondsText(doubleGap.Value),310,244,160,25);SettingButton(gameSettings,"−",186,237,48,35,delegate{doubleGap.Value=Math.Max(doubleGap.Minimum,doubleGap.Value-10);});SettingButton(gameSettings,"+",242,237,48,35,delegate{doubleGap.Value=Math.Min(doubleGap.Maximum,doubleGap.Value+10);});doubleGap.ValueChanged+=delegate{gapLabel.Text=SecondsText(doubleGap.Value);SaveSettings();};
  SettingButton(gameSettings,"Apply game defaults",18,288,220,35,delegate{Release();rawMotion.Checked=false;hideGameCircle.Checked=true;legacy.Checked=false;syncGame.Checked=true;snap.Checked=false;hold.Value=120;doubleGap.Value=100;Reset();SaveSettings();});
  Caption(gameSettings,"Administrator access required at startup",252,288,230,42);
@@ -179,11 +286,11 @@ class DwellClicker : Form {
 
  void HookInputs(Control root){foreach(Control c in root.Controls){if(c is ButtonBase){c.MouseDown+=delegate(object sender,MouseEventArgs e){clickedControl=(Control)sender;};c.Click+=delegate(object sender,EventArgs e){clickedControl=(Control)sender;};}HookInputs(c);}}
  void ApplyOrientation(bool wide){
-  horizontal=wide;var target=wide?new Size(530,58):new Size(64,478);
+  horizontal=wide;var target=wide?new Size(474,58):new Size(64,428);
   SuspendLayout();toolbar.SuspendLayout();try{
    MinimumSize=Size.Empty;MaximumSize=Size.Empty;
    toolbar.FlowDirection=wide?FlowDirection.LeftToRight:FlowDirection.TopDown;
-   toolbar.Bounds=wide?new Rectangle(18,0,512,58):new Rectangle(0,18,64,460);
+   toolbar.Bounds=wide?new Rectangle(18,0,456,58):new Rectangle(0,18,64,410);
    grip.Bounds=wide?new Rectangle(0,0,18,58):new Rectangle(0,0,64,18);grip.Text=wide?"⋮":"•••";
    ClientSize=target;MinimumSize=target;MaximumSize=target;
   }finally{toolbar.ResumeLayout(true);ResumeLayout(true);}
@@ -222,54 +329,44 @@ class DwellClicker : Form {
   if(destination==preferred)unclippedLocation=null;
   hovered=null;clickedControl=null;launchPointer=Cursor.Position;movementToArm=16;awaitingMovement=true;ResetDwell("toolbar kept inside pointer area");if(topmostKeeper!=null)topmostKeeper.Refresh();
  }
- void DockToolbar(Rectangle area,int col,int row){placingToolbar=true;try{ApplyOrientation(row!=1);dockEdge=row==0?"Top":row==2?"Bottom":"None";Location=PositionPicker.Destination(area,Size,col,row);}finally{placingToolbar=false;}FinishPlacement();}
+ void DockToolbar(Rectangle area,int col,int row){ApplyToolbarPlacement(ToolbarPlacement.Grid(area,col,row));}
+ void ApplyToolbarPlacement(ToolbarPlacement.Result placement){placingToolbar=true;try{ApplyOrientation(placement.Horizontal);dockEdge=placement.Edge;Location=placement.Location;}finally{placingToolbar=false;}FinishPlacement();}
  void PlaceAfterDrag(Rectangle area,Rectangle before){
-  long top=Math.Abs((long)before.Top-area.Top),bottom=Math.Abs((long)before.Bottom-area.Bottom);
-  bool nearTop=(long)before.Top<=(long)area.Top+20,nearBottom=(long)before.Bottom>=(long)area.Bottom-20;placingToolbar=true;
-  try{if(nearTop||nearBottom){bool atTop=nearTop&&(!nearBottom||top<=bottom);ApplyOrientation(true);dockEdge=atTop?"Top":"Bottom";var point=ClampPosition(area,Size,before.Location);Location=new Point(point.X,atTop?area.Top:Math.Max(area.Top,area.Bottom-Height));}
-   else{ApplyOrientation(false);dockEdge="None";var point=ClampPosition(area,Size,before.Location);if(Math.Abs((long)before.Left-area.Left)<=20)point.X=area.Left;else if(Math.Abs((long)before.Right-area.Right)<=20)point.X=Math.Max(area.Left,area.Right-Width);Location=point;}
-  }finally{placingToolbar=false;}FinishPlacement();
+  ApplyToolbarPlacement(ToolbarPlacement.AfterMove(area,before));
  }
  void FinishToolbarMove(){PlaceAfterDrag(Screen.FromRectangle(Bounds).WorkingArea,Bounds);}
  void RestorePosition(){try{
   string[] saved=File.ReadAllLines(positionFile);int x,y;if(saved.Length<2||!int.TryParse(saved[0],out x)||!int.TryParse(saved[1],out y))return;
   var area=Screen.FromPoint(new Point(x,y)).WorkingArea;StartPosition=FormStartPosition.Manual;
   if(saved.Length>=3 && (saved[2]=="Horizontal"||saved[2]=="Vertical")){
-   ApplyOrientation(saved[2]=="Horizontal");dockEdge=saved.Length>=4&&(saved[3]=="Top"||saved[3]=="Bottom")?saved[3]:"None";
-   var point=ClampPosition(area,Size,new Point(x,y));if(horizontal&&dockEdge=="Top")point.Y=area.Top;else if(horizontal&&dockEdge=="Bottom")point.Y=Math.Max(area.Top,area.Bottom-Height);Location=point;
+   var savedSize=saved[2]=="Horizontal"?ToolbarPlacement.WideSize:ToolbarPlacement.TallSize;
+   PlaceAfterDrag(area,new Rectangle(new Point(x,y),savedSize));
   }else{PlaceAfterDrag(area,new Rectangle(new Point(x,y),Size));}
  }catch{}}
  void SavePosition(){try{var preferred=unclippedLocation??Location;OpenDwellRuntime.WriteAllLines(positionFile,new[]{preferred.X.ToString(),preferred.Y.ToString(),horizontal?"Horizontal":"Vertical",dockEdge});}catch{}}
 
  Button Btn(string text,EventHandler action){var b=new IconButton(){Text=text,Width=52,Height=46,Margin=new Padding(2,1,2,3)};b.Click+=action;return b;}
  class IconButton:Button{
+ public bool LightTheme{get;set;}
  bool isLocked;public bool Locked{get{return isLocked;}set{if(isLocked==value)return;isLocked=value;Invalidate();}}
  bool selected;public bool Selected {get{return selected;}set{if(selected==value)return;selected=value;Invalidate();}}
- public IconButton(){FlatStyle=FlatStyle.Flat;FlatAppearance.BorderSize=0;BackColor=Color.FromArgb(40,40,40);ForeColor=Color.White;SetStyle(ControlStyles.OptimizedDoubleBuffer,true);}
- protected override void OnPaint(PaintEventArgs e){var g=e.Graphics;g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;bool hover=ClientRectangle.Contains(PointToClient(Cursor.Position));g.Clear(Selected?(hover?Color.FromArgb(29,82,47):Color.FromArgb(19,54,32)):(hover?Color.FromArgb(65,65,65):BackColor));if(Selected){using(var selection=new Pen(Color.FromArgb(74,232,125),2))g.DrawRectangle(selection,1,1,Width-3,Height-3);}var state=g.Save();g.ScaleTransform(52f/66f,0.72f);Color accent=Selected?Color.FromArgb(74,232,125):Color.White;using(var p=new Pen(accent,2.4f))using(var f=new SolidBrush(accent)){
+ public void PerformDwellClick(){if(Enabled && Visible)OnClick(EventArgs.Empty);}
+ public IconButton(){SetStyle(ControlStyles.Selectable,false);TabStop=false;FlatStyle=FlatStyle.Flat;FlatAppearance.BorderSize=0;BackColor=Color.FromArgb(40,40,40);ForeColor=Color.White;SetStyle(ControlStyles.OptimizedDoubleBuffer,true);}
+ protected override void OnPaint(PaintEventArgs e){var g=e.Graphics;g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;bool hover=ClientRectangle.Contains(PointToClient(Cursor.Position));g.Clear(Selected?(hover?Color.FromArgb(29,82,47):Color.FromArgb(19,54,32)):(hover?(LightTheme?Color.FromArgb(210,210,210):Color.FromArgb(65,65,65)):BackColor));if(Selected){using(var selection=new Pen(Color.FromArgb(74,232,125),2))g.DrawRectangle(selection,1,1,Width-3,Height-3);}var state=g.Save();g.ScaleTransform(52f/66f,0.72f);Color accent=Selected?Color.FromArgb(74,232,125):ForeColor;using(var p=new Pen(accent,2.4f))using(var f=new SolidBrush(accent)){
  string t=Text;if(t=="Left"||t=="Right"||t=="Double"||t=="Drag"){
  if(t=="Left"||t=="Double")g.FillRectangle(f,23,9,10,14);if(t=="Right")g.FillRectangle(f,34,9,10,14);
  g.DrawArc(p,22,6,23,18,180,180);g.DrawLine(p,22,15,22,33);g.DrawArc(p,22,23,23,20,0,180);g.DrawLine(p,45,15,45,33);g.DrawLine(p,33,7,33,24);g.DrawLine(p,23,24,44,24);
- if(t=="Double")g.DrawString("2",new Font("Segoe UI",12,FontStyle.Bold),Brushes.White,46,16);
+ if(t=="Double")g.DrawString("2",new Font("Segoe UI",12,FontStyle.Bold),f,46,16);
  if(t=="Drag"){g.DrawLine(p,9,20,19,20);g.DrawLine(p,14,15,19,20);g.DrawLine(p,14,25,19,20);}
  }else if(t=="Start" || t=="Stop"){bool running=t=="Stop";Color powerColor=running?Color.FromArgb(74,232,125):Color.FromArgb(239,83,80);using(var light=new SolidBrush(powerColor))using(var outline=new Pen(Color.FromArgb(220,220,220),1.2f))using(var power=new Pen(Color.White,2.4f)){g.FillEllipse(light,18,6,32,32);g.DrawEllipse(outline,18,6,32,32);g.DrawArc(power,25,13,18,18,-45,270);g.DrawLine(power,34,10,34,22);}}else if(t=="Release"){g.DrawArc(p,22,9,25,28,30,290);g.DrawLine(p,22,9,22,20);g.DrawLine(p,22,20,32,20);}else if(t=="OSK"){g.DrawRectangle(p,11,11,44,25);for(int row=0;row<2;row++)for(int col=0;col<6;col++)g.FillRectangle(f,16+col*6,16+row*6,3,3);g.DrawLine(p,23,31,43,31);}else if(t=="Position"){g.DrawLine(p,14,22,52,22);g.DrawLine(p,33,5,33,39);g.DrawLine(p,14,22,21,15);g.DrawLine(p,14,22,21,29);g.DrawLine(p,52,22,45,15);g.DrawLine(p,52,22,45,29);g.DrawLine(p,33,5,26,12);g.DrawLine(p,33,5,40,12);g.DrawLine(p,33,39,26,32);g.DrawLine(p,33,39,40,32);}else if(t=="Settings"){g.DrawEllipse(p,23,10,22,22);g.DrawEllipse(p,30,17,8,8);for(int i=0;i<8;i++){double a=i*Math.PI/4;g.DrawLine(p,34+(float)Math.Cos(a)*13,21+(float)Math.Sin(a)*13,34+(float)Math.Cos(a)*18,21+(float)Math.Sin(a)*18);}}else{g.DrawLine(p,24,12,43,32);g.DrawLine(p,43,12,24,32);}
-  }g.Restore(state);if(Locked){int x=Width-14,y=3;using(var bg=new SolidBrush(Color.FromArgb(19,54,32)))g.FillRectangle(bg,x-1,y-1,13,16);using(var lockPen=new Pen(Color.White,1.7f)){g.DrawArc(lockPen,x+3,y,6,9,180,180);g.DrawRectangle(lockPen,x+1,y+5,10,8);}}using(var label=new Font("Segoe UI",7))TextRenderer.DrawText(g,Text=="Stop"?"ON":Text=="Start"?"OFF":Text,label,new Rectangle(0,32,Width,14),ForeColor,TextFormatFlags.HorizontalCenter|TextFormatFlags.NoPadding);}
+  }g.Restore(state);if(Locked){int x=Width-14,y=3;using(var bg=new SolidBrush(Color.FromArgb(19,54,32)))g.FillRectangle(bg,x-1,y-1,13,16);using(var lockPen=new Pen(Color.White,1.7f)){g.DrawArc(lockPen,x+3,y,6,9,180,180);g.DrawRectangle(lockPen,x+1,y+5,10,8);}}using(var label=new Font("Segoe UI",7))TextRenderer.DrawText(g,Text=="Stop"?"ON":Text=="Start"?"OFF":Text,label,new Rectangle(0,32,Width,14),Selected?Color.FromArgb(74,232,125):ForeColor,TextFormatFlags.HorizontalCenter|TextFormatFlags.NoPadding);}
  }
  void AddNumber(string title,NumericUpDown n,int x,int y,int value,int min,int max){var l=new Label(){Text=title};l.SetBounds(x,y,112,26);Controls.Add(l);n.Minimum=min;n.Maximum=max;n.Value=value;n.Increment=title.Contains("px")?1:50;n.SetBounds(x+112,y,75,27);Controls.Add(n);}
- static Point CirclePosition(Rectangle screen,Size size,Point pointer){return new Point(Math.Max(screen.Left,Math.Min(pointer.X+24,screen.Right-size.Width)),Math.Max(screen.Top,Math.Min(pointer.Y+24,screen.Bottom-size.Height)));}
  static Point CenteredCirclePosition(Size size,Point pointer){return new Point(pointer.X-size.Width/2,pointer.Y-size.Height/2);}
  [DllImport("user32.dll")]static extern bool GetWindowRect(IntPtr window,out CursorClip rectangle);
- static Point OskSafeCirclePosition(Rectangle screen,Size size,Point pointer,Rectangle oskBounds){
-  Point normal=CirclePosition(screen,size,pointer);
-  if(oskBounds.Width<=0||oskBounds.Height<=0||!new Rectangle(normal,size).IntersectsWith(oskBounds))return normal;
-  var candidates=new[]{new Point(normal.X,PopupAxis((long)oskBounds.Top-size.Height,screen.Top,screen.Height,size.Height)),new Point(normal.X,PopupAxis((long)oskBounds.Top+oskBounds.Height,screen.Top,screen.Height,size.Height)),new Point(PopupAxis((long)oskBounds.Left-size.Width,screen.Left,screen.Width,size.Width),normal.Y),new Point(PopupAxis((long)oskBounds.Left+oskBounds.Width,screen.Left,screen.Width,size.Width),normal.Y)};
-  Point best=normal;long closest=long.MaxValue;
-  foreach(var candidate in candidates){var rectangle=new Rectangle(candidate,size);if(!screen.Contains(rectangle)||rectangle.IntersectsWith(oskBounds))continue;long dx=(long)candidate.X-normal.X,dy=(long)candidate.Y-normal.Y,distance=dx*dx+dy*dy;if(distance<closest){closest=distance;best=candidate;}}
-  return best;
- }
  static Form MatchingSurface(IntPtr root,Point pointer,params Form[] forms){if(root==IntPtr.Zero)return null;foreach(var form in forms)if(form!=null&&!form.IsDisposed&&form.IsHandleCreated&&form.Visible&&form.Handle==root&&form.Bounds.Contains(pointer))return form;return null;}
- Form OwnSurfaceAt(IntPtr root,Point pointer){return MatchingSurface(root,pointer,positions.At(pointer),gameSettings,settings,this);}
- bool PointerOverOwnControls(Point pointer){IntPtr root=GetAncestor(WindowFromPoint(pointer),2);var direction=positions.At(pointer);foreach(var form in new Form[]{this,settings,gameSettings,direction})if(form!=null&&!form.IsDisposed&&form.IsHandleCreated&&form.Visible&&form.Handle==root)return true;return false;}
+ Form OwnSurfaceAt(IntPtr root,Point pointer){return MatchingSurface(root,pointer,positions.At(pointer),exitConfirmation,gameSettings,settings,this);}
+ bool PointerOverOwnControls(Point pointer){IntPtr root=GetAncestor(WindowFromPoint(pointer),2);var direction=positions.At(pointer);foreach(var form in new Form[]{this,exitConfirmation,settings,gameSettings,direction})if(form!=null&&!form.IsDisposed&&form.IsHandleCreated&&form.Visible&&form.Handle==root)return true;return false;}
  void UpdatePointerCircle(Point pointer,bool visible,int percent){
   IntPtr pointerRoot=GetAncestor(WindowFromPoint(pointer),2);bool overOsk=IsWindowsOsk(pointerRoot),gamePointer=IsRightHoldGame(pointerRoot)&&pointerRoot==GetAncestor(GetForegroundWindow(),2);
   bool showProgress=visual.Checked&&(!GameModeAlways||!hideGameCircle.Checked||overOsk||PointerOverOwnControls(pointer));
@@ -278,10 +375,8 @@ class DwellClicker : Form {
   bool nativePointer=enabled&&showProgress&&(overOsk||gamePointer);
   if(nativePointer){if(nativePointerRing.Show(shownPercent,CircleColors[circleColorIndex],(int)radius.Value,overOsk,(int)delay.Value)){if(ring.Visible)ring.Hide();return;}nativePointerRing.YieldToOverlay();}else nativePointerRing.Restore();
   int diameter=Math.Max(14,(int)radius.Value*2);var size=new Size(diameter+12,diameter+12);
-  Rectangle oskBounds=Rectangle.Empty;CursorClip nativeBounds;
-  if(overOsk&&GetWindowRect(pointerRoot,out nativeBounds)&&nativeBounds.Right>nativeBounds.Left&&nativeBounds.Bottom>nativeBounds.Top)oskBounds=Rectangle.FromLTRB(nativeBounds.Left,nativeBounds.Top,nativeBounds.Right,nativeBounds.Bottom);
-  Point location=gamePointer?CenteredCirclePosition(size,pointer):OskSafeCirclePosition(Screen.FromPoint(pointer).Bounds,size,pointer,oskBounds);ring.SetFrame(new Rectangle(location,size),pointer,gamePointer);ring.Value=shownPercent;
-  ring.ShowAbove(this);
+  Point location=CenteredCirclePosition(size,pointer);ring.SetFrame(new Rectangle(location,size),pointer,gamePointer);ring.Value=shownPercent;
+  ring.ShowAbove(this,overOsk?pointerRoot:IntPtr.Zero);
  }
 
  // Windows OSK is a protected UIAccess application. Direct mouse clicks are
@@ -293,6 +388,12 @@ class DwellClicker : Form {
  void ToggleOsk(){IntPtr keyboard=IntPtr.Zero;foreach(var process in Process.GetProcessesByName("osk"))using(process){try{if(process.SessionId==Process.GetCurrentProcess().SessionId&&process.MainWindowHandle!=IntPtr.Zero){keyboard=process.MainWindowHandle;break;}}catch{}}if(keyboard!=IntPtr.Zero&&IsWindowVisible(keyboard)&&!IsIconic(keyboard)){ShowWindowAsync(keyboard,6);return;}if(keyboard!=IntPtr.Zero){ShowWindowAsync(keyboard,9);return;}Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"System32","osk.exe")){UseShellExecute=true});}
  IntPtr oskRoot;uint oskProcess;bool oskRootMatches;
  static bool IsAdministrator(){using(var identity=System.Security.Principal.WindowsIdentity.GetCurrent())return new System.Security.Principal.WindowsPrincipal(identity).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator); }
+ [DllImport("kernel32.dll")]static extern IntPtr GetCurrentProcess();
+ [DllImport("kernel32.dll")]static extern bool CloseHandle(IntPtr handle);
+ [DllImport("advapi32.dll")]static extern bool OpenProcessToken(IntPtr process,uint access,out IntPtr token);
+ [DllImport("advapi32.dll")]static extern bool GetTokenInformation(IntPtr token,int info,out int value,int size,out int needed);
+ static readonly bool inputUiAccess=ReadUiAccess();
+ static bool ReadUiAccess(){IntPtr token;if(!OpenProcessToken(GetCurrentProcess(),8,out token))return false;try{int value,needed;return GetTokenInformation(token,26,out value,4,out needed)&&value!=0;}finally{CloseHandle(token);}}
  bool IsWindowsOsk(IntPtr root){
   if(root==IntPtr.Zero)return false;uint pid;GetWindowThreadProcessId(root,out pid);
   if(root==oskRoot&&pid==oskProcess)return oskRootMatches;oskRoot=root;oskProcess=pid;oskRootMatches=false;
@@ -395,21 +496,21 @@ class DwellClicker : Form {
  }
 
  const long DiagnosticDuration=1800000;
- readonly bool diagnostics=File.Exists(OpenDwellRuntime.DiagnosticsEnabledPath);long nextDiagnostic,nextMoveDiagnostic;int diagnosticResets;string diagnosticReason="startup",diagnosticTarget="none";bool diagnosticStarted,diagnosticOwnRoot;
+ bool diagnostics;long nextDiagnosticsCheck;bool DiagnosticsEnabled{get{long now=clock.ElapsedMilliseconds;if(now>=nextDiagnosticsCheck){diagnostics=File.Exists(OpenDwellRuntime.DiagnosticsEnabledPath);nextDiagnosticsCheck=now+1000;}return diagnostics;}}long nextDiagnostic,nextMoveDiagnostic;int diagnosticResets;string diagnosticReason="startup",diagnosticTarget="none";bool diagnosticStarted,diagnosticOwnRoot;
  static string OwnControlName(Control control){return control==null?"none":control is ButtonBase?control.Text.Replace("\r"," ").Replace("\n"," "):control.GetType().Name;}
  void TraceMouseInput(uint flags,bool accepted,bool old){
-  if(!diagnostics || clock.ElapsedMilliseconds>DiagnosticDuration)return;
+  if(!DiagnosticsEnabled || clock.ElapsedMilliseconds>DiagnosticDuration)return;
   if(flags==GamePointerSynchronizer.MoveInputFlags){long now=clock.ElapsedMilliseconds;if(now<nextMoveDiagnostic)return;nextMoveDiagnostic=now+250;}
   try{OpenDwellRuntime.AppendAllText(OpenDwellRuntime.DiagnosticsLogPath,DateTime.UtcNow.ToString("o")+" mouseFlags="+flags+" accepted="+accepted+" legacy="+old+"\r\n");}catch{}
   nextDiagnostic=0;
  }
  void TraceDwell(string phase,int percent){
-  long elapsed=clock.ElapsedMilliseconds;if(!diagnostics || elapsed<nextDiagnostic || elapsed>DiagnosticDuration)return;nextDiagnostic=elapsed+250;
+  long elapsed=clock.ElapsedMilliseconds;if(!DiagnosticsEnabled || elapsed<nextDiagnostic || elapsed>DiagnosticDuration)return;nextDiagnostic=elapsed+250;
   try{string path=OpenDwellRuntime.DiagnosticsLogPath;if(!diagnosticStarted){OpenDwellRuntime.WriteAllText(path,"OpenDwell temporary diagnostics: states only, no window titles or screen content.\r\nDpiAware="+IsProcessDPIAware()+" windowDpi="+GetDpiForWindow(Handle)+" managedScreen="+Screen.FromControl(this).Bounds.Width+","+Screen.FromControl(this).Bounds.Height+"\r\n");diagnosticStarted=true;}
    Point pointer=Cursor.Position;CursorClip clip;string clipText=GetClipCursor(out clip)?(clip.Left-Left)+","+(clip.Top-Top)+","+(clip.Right-clip.Left)+","+(clip.Bottom-clip.Top):"unavailable";
    Point physical;CursorClip physicalBar;string physicalText="unavailable";if(GetPhysicalCursorPos(out physical) && DwmGetWindowAttribute(Handle,9,out physicalBar,16)==0)physicalText=(physical.X-physicalBar.Left)+","+(physical.Y-physicalBar.Top)+" physicalBarSize="+(physicalBar.Right-physicalBar.Left)+","+(physicalBar.Bottom-physicalBar.Top)+" physicalOwnRoot="+(GetAncestor(WindowFromPhysicalPoint(physical),2)==Handle);
    bool rightPointOwn=false;foreach(Control button in toolbar.Controls)if(button.Text=="Right"){var sample=button.PointToScreen(new Point(button.Width/2,button.Height/2));rightPointOwn=GetAncestor(WindowFromPoint(sample),2)==Handle;break;}
-   IntPtr pointerRoot=GetAncestor(WindowFromPoint(pointer),2),foregroundRoot=GetAncestor(GetForegroundWindow(),2);OpenDwellRuntime.AppendAllText(path,"display ringVisible="+ring.Visible+" visual="+visual.Checked+" hideGame="+hideGameCircle.Checked+" ringRel="+(ring.Left-pointer.X)+","+(ring.Top-pointer.Y)+" ownLeft="+pulse.HoldingLeft+" ownRight="+pulse.HoldingRight+" modeLocked="+ModeIsLocked+" pointerSyberia="+IsRightHoldGame(pointerRoot)+" foregroundSyberia="+IsRightHoldGame(foregroundRoot)+" sameForeground="+(pointerRoot==foregroundRoot)+"\r\n");
+   IntPtr pointerRoot=GetAncestor(WindowFromPoint(pointer),2),foregroundRoot=GetAncestor(GetForegroundWindow(),2);OpenDwellRuntime.AppendAllText(path,"display ringVisible="+ring.Visible+" visual="+visual.Checked+" hideGame="+hideGameCircle.Checked+" ringRel="+(ring.Left-pointer.X)+","+(ring.Top-pointer.Y)+" ownLeft="+pulse.HoldingLeft+" ownRight="+pulse.HoldingRight+" modeLocked="+ModeIsLocked+" pointerSyberia="+IsRightHoldGame(pointerRoot)+" foregroundSyberia="+IsRightHoldGame(foregroundRoot)+" sameForeground="+(pointerRoot==foregroundRoot)+" nativeRing="+nativePointerRing.DiagnosticState+" oskOverlayCovered="+(IsWindowsOsk(pointerRoot)&&ring.Visible&&ToolbarTopmostKeeper.IsBehindTarget(ring.Handle,pointerRoot))+"\r\n");
    OpenDwellRuntime.AppendAllText(path,DateTime.UtcNow.ToString("o")+" phase="+phase+" on="+enabled+" appEnabled="+Enabled+" mode="+mode+" latched="+latched+" percent="+percent+" elapsedDwell="+(elapsed-since)+" resets="+diagnosticResets+" lastReset="+diagnosticReason+" pulse="+pulse.Busy+" leftHeld="+(GetAsyncKeyState(1)<0)+" rightHeld="+(GetAsyncKeyState(2)<0)+" raw="+rawMotion.Checked+" inputError="+(!string.IsNullOrEmpty(inputError))+" pointerRel="+(pointer.X-Left)+","+(pointer.Y-Top)+" barContains="+Bounds.Contains(pointer)+" barVisible="+Visible+" barSize="+Width+","+Height+" ownRoot="+diagnosticOwnRoot+" target="+diagnosticTarget+" clicked="+OwnControlName(clickedControl)+" hovered="+OwnControlName(hovered)+" gameSync="+syncGame.Checked+" syncBlocked="+gameSyncBlocked+" pointerOsk="+IsWindowsOsk(GetAncestor(WindowFromPoint(pointer),2))+" rightPointOwn="+rightPointOwn+" settingsVisible="+settings.Visible+" gameSettingsVisible="+gameSettings.Visible+" clipRel="+clipText+" physicalRel="+physicalText+"\r\n");
   }catch{}
  }
@@ -419,22 +520,22 @@ class DwellClicker : Form {
  void ReleaseAllButtons(Func<uint,bool> sender){Release();sender(4);sender(16);Reset();}
  bool RecoveryControl(Control target,bool toolbarTarget){return toolbarTarget && (target is Button || target is CheckBox);}
  bool MouseBlocksDwell(bool recoveryControl,bool buttonHeld){return !recoveryControl && (pulse.Running || buttonHeld);}
- void Tick(object sender,EventArgs e){KeepToolbarReachable();long now=clock.ElapsedMilliseconds;bool keepRight=MaintainRightHold(now);Text="Open Dwell • "+(enabled?mode:"stopped")+(pulse.HoldingRight?" • holding right":"");status.Text=inputError!=""?inputError:(enabled?"ON — "+mode+(pulse.HoldingRight?" (holding right)":""):"OFF — start to enable clicks");if(movingToolbar || placingToolbar){since=now;UpdatePointerCircle(Cursor.Position,enabled,0);TraceDwell("positioning toolbar",0);return;}
+ void Tick(object sender,EventArgs e){long now=clock.ElapsedMilliseconds;if(TickToolbarDrag(now))return;KeepToolbarReachable();bool keepRight=MaintainRightHold(now);Text="Open Dwell • "+(enabled?mode:"stopped")+(pulse.HoldingRight?" • holding right":"");status.Text=inputError!=""?inputError:(enabled?"ON — "+mode+(pulse.HoldingRight?" (holding right)":""):"OFF — start to enable clicks");if(movingToolbar || placingToolbar){since=now;UpdatePointerCircle(Cursor.Position,enabled,0);TraceDwell("positioning toolbar",0);return;}
  ObserveForegroundChange(GetForegroundWindow());
  if(pulse.Tick(now))CompleteClickSequence(Cursor.Position,clock.ElapsedMilliseconds);
  if(keepRight&&pulse.HoldingRight){since=now;int releaseProgress=DwellPercent(now,rightHoldStillSince,(int)delay.Value);progress.Value=releaseProgress;UpdatePointerCircle(Cursor.Position,enabled,releaseProgress);TraceDwell("holding right in Syberia",releaseProgress);return;}
  Point p=Cursor.Position;ObservePointerMovement(p);IntPtr pointerRoot=GetAncestor(WindowFromPoint(p),2);bool rawGame=enabled&&syncGame.Checked&&IsSystemMouseGame(pointerRoot)&&pointerRoot==GetAncestor(GetForegroundWindow(),2);bool gameMotion=false;if(rawGame)gameMotion=relativeGameMotion.Consume((int)radius.Value);else relativeGameMotion.Reset();if(gameMotion){if(pulse.Running)Release();ResetDwell("game mouse moved");}if(awaitingMovement){if(!MovedBeyond(p,launchPointer,movementToArm)&&!gameMotion){UpdatePointerCircle(p,enabled,0);TraceDwell("waiting for initial movement",0);return;}awaitingMovement=false;}Form direction=positions.At(p);Form surface=OwnSurfaceAt(pointerRoot,p);bool own=surface!=null;Control target=null;if(own){Point local=surface.PointToClient(p);target=surface.GetChildAtPoint(local);while(target!=null && target.HasChildren && !(target is Button) && !(target is CheckBox) && !(target is TrackBar) && !(target is NumericUpDown)){var child=target.GetChildAtPoint(target.PointToClient(p));if(child==null)break;target=child;}}
- bool overOsk=IsWindowsOsk(pointerRoot);SynchronizeGamePointer(p,pointerRoot,own,overOsk,now);if(overOsk&&!IsAdministrator())status.Text=OpenDwellRuntime.IsStoreBuild?"Protected-window input is unsupported in this Store build":"OSK direct clicks require administrator permission";diagnosticOwnRoot=own;diagnosticTarget=OwnControlName(target);if(clickedControl!=null){if(own && target==clickedControl){UpdatePointerCircle(p,enabled||own,0);since=now;TraceDwell("waiting to leave toolbar button",0);return;}clickedControl=null;}bool moved=rawMoved;rawMoved=false;if(GameModeAlways && rawMotion.Checked && moved && !own)ResetDwell("raw movement");if(target!=hovered){hovered=target;ResetDwell("toolbar target changed");}
+ bool overOsk=IsWindowsOsk(pointerRoot);SynchronizeGamePointer(p,pointerRoot,own,overOsk,now);if(overOsk&&(OpenDwellRuntime.IsStoreBuild||(!inputUiAccess&&!IsAdministrator())))status.Text=OpenDwellRuntime.IsStoreBuild?"Protected-window input is unsupported in this Store build":"OSK input needs the trusted accessibility installation.";diagnosticOwnRoot=own;diagnosticTarget=OwnControlName(target);if(clickedControl!=null){if(own && target==clickedControl){UpdatePointerCircle(p,enabled||own,0);since=now;TraceDwell("waiting to leave toolbar button",0);return;}clickedControl=null;}bool moved=rawMoved;rawMoved=false;if(GameModeAlways && rawMotion.Checked && moved && !own)ResetDwell("raw movement");if(target!=hovered){hovered=target;ResetDwell("toolbar target changed");}
  if(MovedBeyond(p,anchor,(int)radius.Value))ResetDwell("pointer moved");
- bool toolbar=own && (target is Button || target is CheckBox) && (!positions.Visible || direction!=null);bool active=Enabled && (toolbar || (enabled && !positions.Visible && !own));
+ bool moveGrip=own&&target==grip&&mode=="Drag";bool toolbar=own && (target is Button || target is CheckBox) && (!positions.Visible || direction!=null);bool active=Enabled && (toolbar || moveGrip || (enabled && !positions.Visible && !ExitPromptVisible && !own));
  bool buttonHeld=ForeignButtonHeld(GetAsyncKeyState(1)<0,GetAsyncKeyState(2)<0,pulse.HoldingLeft,pulse.HoldingRight);
- if(!active || MouseBlocksDwell(RecoveryControl(target,toolbar),buttonHeld)){since=now;progress.Value=0;UpdatePointerCircle(p,enabled||toolbar,0);TraceDwell(!active?(!enabled?"power off":positions.Visible?"position picker":"own background or disabled"):pulse.Running?"sending click":"mouse button held",0);return;}
+ if(!active || MouseBlocksDwell(RecoveryControl(target,toolbar),buttonHeld)){since=now;progress.Value=0;UpdatePointerCircle(p,enabled||toolbar||moveGrip,0);TraceDwell(!active?(!enabled?"power off":positions.Visible?"position picker":"own background or disabled"):pulse.Running?"sending click":"mouse button held",0);return;}
  int pct=DwellPercent(clock.ElapsedMilliseconds,since,(int)delay.Value);progress.Value=latched?0:pct;
- UpdatePointerCircle(p,enabled||toolbar,latched?0:pct);
+ UpdatePointerCircle(p,enabled||toolbar||moveGrip,latched?0:pct);
  TraceDwell(latched?"waiting for movement":"counting",latched?0:pct);
- if(pct>=100 && !latched){latched=true;ClearDwellDisplay();if(soundEnabled)ClickSound.Play();if(toolbar){if(target is CheckBox)((CheckBox)target).Checked=!((CheckBox)target).Checked;else ((Button)target).PerformClick();latched=true;return;}
+ if(pct>=100 && !latched){latched=true;ClearDwellDisplay();if(soundEnabled)ClickSound.Play();if(moveGrip){BeginToolbarDrag(p,now);return;}if(toolbar){if(target is CheckBox)((CheckBox)target).Checked=!((CheckBox)target).Checked;else if(target is IconButton)((IconButton)target).PerformDwellClick();else ((Button)target).PerformClick();latched=true;return;}
  clickPoint=Cursor.Position;clickWindow=pointerRoot;
- BeginSelectedClick(IsRightHoldGame(pointerRoot)&&pointerRoot==GetAncestor(GetForegroundWindow(),2),now,SelectSender());
+ if(!TryDesktopClick(pointerRoot,now))BeginSelectedClick(IsRightHoldGame(pointerRoot)&&pointerRoot==GetAncestor(GetForegroundWindow(),2),now,SelectSender());
  anchor=Cursor.Position;
 
 
@@ -447,21 +548,23 @@ class DwellClicker : Form {
   [DllImport("user32.dll")]static extern bool SetWindowPos(IntPtr window,IntPtr insertAfter,int x,int y,int width,int height,uint flags);
   public int Value{get{return value;}set{int next=Math.Max(0,Math.Min(100,value));if(this.value==next)return;this.value=next;Invalidate();}}
   public Color CircleColor{get{return circleColor;}set{if(circleColor==value)return;circleColor=value;Invalidate();}}
-  public Indicator(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;TopMost=true;AutoScaleMode=AutoScaleMode.None;MinimumSize=new Size(42,42);MaximumSize=MinimumSize;Size=MinimumSize;BackColor=Color.FromArgb(1,1,1);TransparencyKey=BackColor;Enabled=false;}
+  public Indicator(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;AutoScaleMode=AutoScaleMode.None;MinimumSize=new Size(42,42);MaximumSize=MinimumSize;Size=MinimumSize;BackColor=Color.FromArgb(1,1,1);TransparencyKey=BackColor;Enabled=false;}
   protected override bool ShowWithoutActivation{get{return true;}}
   protected override CreateParams CreateParams{get{var c=base.CreateParams;c.ExStyle|=0x08000000|0x20|0x8|0x80;return c;}}
   protected override void WndProc(ref Message m){if(m.Msg==0x84){m.Result=new IntPtr(-1);return;}if(m.Msg==0x21){m.Result=new IntPtr(3);return;}base.WndProc(ref m);}
+  static Rectangle InkBounds(Rectangle circleScreen,Rectangle frame){return new Rectangle(circleScreen.Left-frame.Left+6,circleScreen.Top-frame.Top+6,circleScreen.Width-12,circleScreen.Height-12);}
   public void SetFrame(Rectangle circleScreen,Point pointer,bool showPointer){
    Rectangle frame=showPointer?Rectangle.Union(circleScreen,new Rectangle(pointer.X-2,pointer.Y-2,24,30)):circleScreen;
-   var localCircle=new Rectangle(circleScreen.Left-frame.Left+6,circleScreen.Top-frame.Top+6,circleScreen.Width-(showPointer?12:13),circleScreen.Height-(showPointer?12:13));
+   var localCircle=InkBounds(circleScreen,frame);
    var localHotspot=showPointer?new Point(pointer.X-frame.Left,pointer.Y-frame.Top):Point.Empty;
    bool repaint=circleFrame!=localCircle||pointerHotspot!=localHotspot||drawPointer!=showPointer;
    circleFrame=localCircle;pointerHotspot=localHotspot;drawPointer=showPointer;
    if(Size!=frame.Size){MinimumSize=Size.Empty;MaximumSize=Size.Empty;Bounds=frame;MinimumSize=frame.Size;MaximumSize=frame.Size;repaint=true;}else if(Location!=frame.Location)Location=frame.Location;
    if(repaint)Invalidate();
   }
-  public void PinAboveTarget(){if(IsDisposed||Disposing||!IsHandleCreated||!Visible)return;SetWindowPos(Handle,new IntPtr(-1),0,0,0,0,0x0001|0x0002|0x0010|0x0200|0x0400);}
-  public void ShowAbove(Form owner){if(Owner!=owner)Owner=owner;if(!Visible)Show();PinAboveTarget();}
+  public void PinAboveTarget(){ToolbarTopmostKeeper.PinIfNeeded(this);}
+  public void ShowAbove(Form owner){ShowAbove(owner,IntPtr.Zero);}
+  public void ShowAbove(Form owner,IntPtr oskTarget){if(Owner!=owner)Owner=owner;if(!Visible)Show();PinAboveTarget();if(oskTarget!=IntPtr.Zero)ToolbarTopmostKeeper.PinOverOsk(this,oskTarget);}
   public static void SelfTest(DwellClicker owner){
    bool ownerWasVisible=owner.Visible,ownerPositionReady=owner.positionReady;IntPtr foregroundBefore=GetForegroundWindow();
    try{if(!ownerWasVisible)owner.Show();using(var overlay=new Indicator()){
@@ -481,7 +584,7 @@ class DwellClicker : Form {
    }}finally{if(!ownerWasVisible)owner.Hide();owner.positionReady=ownerPositionReady;owner.positionSaveTimer.Stop();}
   }
   protected override void OnPaint(PaintEventArgs e){
-   e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;var bounds=circleFrame.IsEmpty?new Rectangle(6,6,Width-13,Height-13):circleFrame;
+   e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;var bounds=circleFrame.IsEmpty?new Rectangle(6,6,Width-12,Height-12):circleFrame;
    if(drawPointer){float x=pointerHotspot.X,y=pointerHotspot.Y;using(var arrow=new System.Drawing.Drawing2D.GraphicsPath()){arrow.AddPolygon(new[]{new PointF(x,y),new PointF(x,y+20),new PointF(x+5,y+15),new PointF(x+10,y+24),new PointF(x+14,y+22),new PointF(x+10,y+14),new PointF(x+19,y+14)});using(var outline=new Pen(Color.Black,3))e.Graphics.DrawPath(outline,arrow);e.Graphics.FillPath(Brushes.White,arrow);using(var edge=new Pen(Color.Black,1))e.Graphics.DrawPath(edge,arrow);}}
    int percent=Math.Max(0,Math.Min(100,Value));
    if(percent>0)using(var progress=new Pen(CircleColor,5))e.Graphics.DrawArc(progress,bounds,-90,percent*3.6f);
@@ -496,6 +599,7 @@ class DwellClicker : Form {
 
 // Standalone replacement; fully-qualified names allow direct insertion into DwellClicker.cs.
 class PositionPicker : System.IDisposable {
+ public bool LightTheme{get;set;}
  public readonly System.Collections.Generic.List<System.Windows.Forms.Form> Windows=new System.Collections.Generic.List<System.Windows.Forms.Form>();
  System.Action<int,int> selected;System.Action cancelled;
  System.Drawing.Point openingPointer;
@@ -513,8 +617,8 @@ class PositionPicker : System.IDisposable {
    string[] symbols={"↖","↑","↗","←","Cancel","→","↙","↓","↘"};
    for(int row=0;row<3;row++)for(int col=0;col<3;col++){
     int r=row,c=col;
-    var f=new System.Windows.Forms.Form(){FormBorderStyle=System.Windows.Forms.FormBorderStyle.None,ShowInTaskbar=false,TopMost=true,StartPosition=System.Windows.Forms.FormStartPosition.Manual,BackColor=System.Drawing.Color.FromArgb(25,25,25),Size=new System.Drawing.Size(side,side),Location=new System.Drawing.Point(area.Left+col*(area.Width-side)/2,area.Top+row*(area.Height-side)/2)};
-    var b=new System.Windows.Forms.Button(){Dock=System.Windows.Forms.DockStyle.Fill,Text=symbols[row*3+col],Font=new System.Drawing.Font("Segoe UI",row==1&&col==1?11:30,System.Drawing.FontStyle.Bold),BackColor=System.Drawing.Color.FromArgb(35,35,35),ForeColor=System.Drawing.Color.White,FlatStyle=System.Windows.Forms.FlatStyle.Flat};
+    var f=new System.Windows.Forms.Form(){FormBorderStyle=System.Windows.Forms.FormBorderStyle.None,ShowInTaskbar=false,TopMost=true,StartPosition=System.Windows.Forms.FormStartPosition.Manual,BackColor=LightTheme?System.Drawing.Color.White:System.Drawing.Color.FromArgb(25,25,25),Size=new System.Drawing.Size(side,side),Location=new System.Drawing.Point(area.Left+col*(area.Width-side)/2,area.Top+row*(area.Height-side)/2)};
+    var b=new System.Windows.Forms.Button(){Dock=System.Windows.Forms.DockStyle.Fill,Text=symbols[row*3+col],Font=new System.Drawing.Font("Segoe UI",row==1&&col==1?11:30,System.Drawing.FontStyle.Bold),BackColor=LightTheme?System.Drawing.Color.FromArgb(235,235,235):System.Drawing.Color.FromArgb(35,35,35),ForeColor=LightTheme?System.Drawing.Color.Black:System.Drawing.Color.White,FlatStyle=System.Windows.Forms.FlatStyle.Flat};
     b.Click+=delegate{ObservePointer(System.Windows.Forms.Cursor.Position);Select(c,r);};
     f.FormClosed+=delegate{if(open&&!completing)Complete(null,f);};
     f.Controls.Add(b);Windows.Add(f);f.Show();
@@ -561,7 +665,22 @@ class PositionPicker : System.IDisposable {
 }
 
 
-// A timed mouse-button sequence. The sender is captured for the entire sequence.
+// Ordinary desktop clicks queue the complete press/release sequence together.
+// Keep established game/OSK timing and stateful drag/hold operations intact.
+static class DesktopClickCompatibility {
+ public static bool CoversMonitor(Rectangle target,Rectangle monitor){
+  if(target.Width<=0||target.Height<=0||monitor.Width<=0||monitor.Height<=0)return true;
+  return target.Left<=monitor.Left+1&&target.Top<=monitor.Top+1&&(long)target.Right>=monitor.Right-1&&(long)target.Bottom>=monitor.Bottom-1;
+ }
+ public static bool ShouldBatch(string process,string mode,bool fullscreen){
+  if(mode!="Left"&&mode!="Right"&&mode!="Double")return false;
+  if(string.Equals(process,"explorer",StringComparison.OrdinalIgnoreCase)||string.Equals(process,"NortonUI",StringComparison.OrdinalIgnoreCase))return true;
+  foreach(string timed in new[]{"osk","Anno1404","Anno1404Addon","eurotrucks2","SyberiaHD"})if(string.Equals(process,timed,StringComparison.OrdinalIgnoreCase))return false;
+  return !fullscreen;
+ }
+}
+
+// Timed games and held buttons capture the sender for the entire sequence.
 class MousePulse {
  System.Func<uint,bool> send; long due; int hold,gap,left; bool down,dragging;uint up;
  public bool Dragging {get{return dragging;}}
@@ -570,6 +689,7 @@ class MousePulse {
  public bool Busy {get{return down || left>0;}}
  public bool Running {get{return Busy && !dragging;}}
  public bool Failed {get;private set;}
+ public bool BeginPair(bool right,bool twice,long now,System.Func<uint[],uint> batch,System.Func<uint,bool> release){if(Busy)return false;if(right&&twice)throw new ArgumentException("Double clicks use the left button.");send=release;up=right?16u:4u;left=0;dragging=false;Failed=false;uint press=right?8u:2u;uint[] inputs=twice?new[]{press,up,press,up}:new[]{press,up};uint count=batch(inputs);if(count==inputs.Length)return true;Failed=true;if(count<inputs.Length&&(count&1)!=0){down=true;due=now;}return false;}
  public void Begin(bool right,bool twice,int holdMs,int gapMs,long now,System.Func<uint,bool> sender){if(Busy)return;send=sender;up=right?16u:4u;hold=holdMs;gap=gapMs;left=twice?1:0;Failed=false;if(send(right?8u:2u)){down=true;due=now+hold;}else{left=0;Failed=true;}}
  public void BeginDrag(System.Func<uint,bool> sender){BeginDrag(false,sender);}
  public void BeginDrag(bool right,System.Func<uint,bool> sender){if(Busy)return;send=sender;up=right?16u:4u;left=0;Failed=false;if(send(right?8u:2u)){down=true;dragging=true;}else Failed=true;}
@@ -598,17 +718,53 @@ static class ClipToolbarPlacement {
 // A separate timer keeps this running even when dwell processing returns early.
 sealed class ToolbarTopmostKeeper : IDisposable {
  [DllImport("user32.dll",SetLastError=true)] static extern bool SetWindowPos(IntPtr window,IntPtr insertAfter,int x,int y,int width,int height,uint flags);
+ [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr window,int index);
+ [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+ [DllImport("user32.dll")] static extern IntPtr GetTopWindow(IntPtr parent);
+ [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr window,uint command);
+ [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out uint process);
+ internal static bool MayRaiseAfterTransition(Rectangle foreground,Rectangle monitor,bool sameProcess){
+  if(sameProcess)return true;
+  if(foreground.Width<=0||foreground.Height<=0||monitor.Width<=0||monitor.Height<=0)return false;
+  return !(foreground.Left<=monitor.Left+1&&foreground.Top<=monitor.Top+1&&(long)foreground.Right>=monitor.Right-1&&(long)foreground.Bottom>=monitor.Bottom-1);
+ }
+ static bool MayRaiseOverForeground(IntPtr foreground,Rectangle bounds){
+  if(foreground==IntPtr.Zero)return false;
+  uint pid;GetWindowThreadProcessId(foreground,out pid);
+  return MayRaiseAfterTransition(bounds,Screen.FromHandle(foreground).Bounds,pid==(uint)Process.GetCurrentProcess().Id);
+ }
+ static bool CoveredByForeground(Form surface,IntPtr foreground){if(foreground==IntPtr.Zero||foreground==surface.Handle)return false;IntPtr window=GetTopWindow(IntPtr.Zero);for(int count=0;window!=IntPtr.Zero&&count<512;count++,window=GetWindow(window,2)){if(window==surface.Handle)return false;if(window==foreground)return true;}return false;}
+ // OSK may be topmost above an already-topmost fallback circle. Raise only the
+ // click-through circle when OSK actually covers it; never activate either app.
+ public static void PinOverOsk(Form surface,IntPtr osk){if(surface.IsDisposed||!surface.IsHandleCreated||!surface.Visible)return;if(IsBehindTarget(surface.Handle,osk))SetWindowPos(surface.Handle,new IntPtr(-1),0,0,0,0,PinFlags);}
+ public static bool IsBehindTarget(IntPtr surface,IntPtr target){return OverlayZOrder.IsBehind(surface,target,WindowOrder());}
+ static System.Collections.Generic.IEnumerable<IntPtr> WindowOrder(){IntPtr window=GetTopWindow(IntPtr.Zero);for(int count=0;window!=IntPtr.Zero&&count<512;count++,window=GetWindow(window,2))yield return window;}
+ IntPtr observedForeground;
+ [StructLayout(LayoutKind.Sequential)] struct ForegroundRect{public int Left,Top,Right,Bottom;public Rectangle Bounds{get{return Rectangle.FromLTRB(Left,Top,Right,Bottom);}}}
+ [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window,out ForegroundRect bounds);
+ Rectangle observedForegroundBounds;long displayRecoveryAt,recoveryAt;
+ public void DisplayChanged(){displayRecoveryAt=Stopwatch.GetTimestamp()+Stopwatch.Frequency*2;}
+ // Repeated HWND_TOPMOST calls can disturb exclusive fullscreen games even with
+ // NOACTIVATE. Recover only a lost native style; never fight another window's Z-order.
+ public static void PinIfNeeded(Form surface){if(surface.IsDisposed||surface.Disposing||!surface.IsHandleCreated||!surface.Visible)return;IntPtr window=surface.Handle;if((GetWindowLong(window,-20)&8)!=0)return;SetWindowPos(window,new IntPtr(-1),0,0,0,0,PinFlags);}
  const uint PinFlags=0x0001|0x0002|0x0010|0x0200; // NOSIZE | NOMOVE | NOACTIVATE | NOOWNERZORDER
  readonly Form host,pointerOverlay;readonly Func<bool> popupOpen;readonly Timer pinTimer=new Timer();bool disposed,queued;
- public ToolbarTopmostKeeper(Form toolbar,Func<bool> hasPopup,Form overlay=null){host=toolbar;pointerOverlay=overlay;popupOpen=hasPopup;host.TopMost=true;pinTimer.Interval=750;pinTimer.Tick+=OnTimer;host.Shown+=OnChanged;host.VisibleChanged+=OnChanged;host.Deactivate+=OnChanged;host.Disposed+=OnDisposed;pinTimer.Start();}
+ public ToolbarTopmostKeeper(Form toolbar,Func<bool> hasPopup,Form overlay=null){host=toolbar;pointerOverlay=overlay;popupOpen=hasPopup;pinTimer.Interval=750;pinTimer.Tick+=OnTimer;host.Shown+=OnChanged;host.VisibleChanged+=OnChanged;host.Deactivate+=OnChanged;host.Disposed+=OnDisposed;pinTimer.Start();}
  bool CanPin(){return !disposed && !host.IsDisposed && !host.Disposing && host.IsHandleCreated && host.Visible && host.Enabled && host.WindowState!=FormWindowState.Minimized;}
- public void Refresh(){if(!CanPin())return;if(!popupOpen()){if(!host.TopMost)host.TopMost=true;SetWindowPos(host.Handle,new IntPtr(-1),0,0,0,0,PinFlags);}if(pointerOverlay!=null && !pointerOverlay.IsDisposed && !pointerOverlay.Disposing && pointerOverlay.IsHandleCreated && pointerOverlay.Visible)SetWindowPos(pointerOverlay.Handle,new IntPtr(-1),0,0,0,0,PinFlags);}
+ public void Refresh(){if(!CanPin())return;IntPtr foreground=GetForegroundWindow();ForegroundRect rectangle=new ForegroundRect();bool hasBounds=foreground!=IntPtr.Zero&&GetWindowRect(foreground,out rectangle);if(!hasBounds)rectangle=new ForegroundRect();bool changed=foreground!=IntPtr.Zero&&(foreground!=observedForeground||(hasBounds&&rectangle.Bounds!=observedForegroundBounds));observedForeground=foreground;if(hasBounds)observedForegroundBounds=rectangle.Bounds;long now=Stopwatch.GetTimestamp();if(changed)recoveryAt=now+Stopwatch.Frequency*2;if(displayRecoveryAt>recoveryAt)recoveryAt=displayRecoveryAt;displayRecoveryAt=0;bool pending=recoveryAt!=0&&now<recoveryAt;bool recover=recoveryAt!=0&&!pending;if(recover)recoveryAt=0;if(!popupOpen()&&!pending){PinIfNeeded(host);if(recover&&hasBounds&&MayRaiseOverForeground(foreground,rectangle.Bounds)&&CoveredByForeground(host,foreground))SetWindowPos(host.Handle,new IntPtr(-1),0,0,0,0,PinFlags);}if(pointerOverlay!=null&&!pending)PinIfNeeded(pointerOverlay);}
  void OnTimer(object sender,EventArgs e){Refresh();}
  void OnChanged(object sender,EventArgs e){if(queued || !CanPin())return;queued=true;try{host.BeginInvoke(new MethodInvoker(delegate{queued=false;Refresh();}));}catch(InvalidOperationException){queued=false;}}
  void OnDisposed(object sender,EventArgs e){Dispose();}
  public void Dispose(){if(disposed)return;disposed=true;pinTimer.Stop();pinTimer.Tick-=OnTimer;pinTimer.Dispose();host.Shown-=OnChanged;host.VisibleChanged-=OnChanged;host.Deactivate-=OnChanged;host.Disposed-=OnDisposed;}
 }
 
+static class OverlayZOrder {
+ public static bool IsBehind(IntPtr overlay,IntPtr target,System.Collections.Generic.IEnumerable<IntPtr> order){
+  if(overlay==IntPtr.Zero||target==IntPtr.Zero||overlay==target)return false;
+  foreach(var window in order){if(window==overlay)return false;if(window==target)return true;}
+  return false;
+ }
+}
 
 
 
@@ -779,6 +935,7 @@ internal sealed class SystemCursorRing : System.IDisposable
     readonly System.Diagnostics.Stopwatch presentationClock=System.Diagnostics.Stopwatch.StartNew();
     bool oskScope;
     int oskDwellMs;
+    public string DiagnosticState {get{lock(sync){return "failed:"+failed+",owned:"+owns+",installed:"+modified+",watchdog:"+(watchdog!=null);}}}
 
     public SystemCursorRing()
     {
@@ -813,9 +970,9 @@ internal sealed class SystemCursorRing : System.IDisposable
                     // Pending keeps the existing image, but NEVER writes a hidden/private cursor.
                     int decision=oskPresentation.Observe(ordinary,presentationClock.ElapsedMilliseconds,false);
                     if(decision<0){RestoreCore();return false;}
-                    if(decision==0){if(owns&&(!WatchdogReady()||!identity.EqualsOwner(ReadOwner(paths.OwnerFile)))){oskPresentation.Disable();RestoreCore();return false;}return true;}
+                    if(decision==0){if(owns&&(!WatchdogReady()||!identity.EqualsOwner(ReadOwner(paths.OwnerFile)))){oskPresentation.Disable();RestoreCore();return false;}return oskPresentation.CanRetain(owns,modified);}
                 }else if(!ordinary){RestoreCore();return false;}
-                if (!EnsureWatchdog()){if(overOsk&&failed)oskPresentation.Disable();return overOsk&&!failed;}
+                if (!EnsureWatchdog()){if(overOsk&&failed)oskPresentation.Disable();return false;}
                 if (!Claim()){if(overOsk)oskPresentation.Disable();return false;}
                 if (overOsk?!oskPresentation.NeedsInstall(percent,color.ToArgb(),radius,oskDwellMs):lastPercent == percent && lastColor == color.ToArgb() && lastRadius == radius){if(overOsk)oskPresentation.Observe(true,presentationClock.ElapsedMilliseconds);return true;}
 
@@ -928,13 +1085,7 @@ internal sealed class SystemCursorRing : System.IDisposable
             DeleteQuiet(paths.Ready(identity.Token));
             DeleteQuiet(paths.Stop(identity.Token));
             DeleteQuiet(paths.Restore(identity.Token));
-            var start = new System.Diagnostics.ProcessStartInfo(identity.Executable,
-                "--cursor-watchdog " + identity.Pid.ToString(System.Globalization.CultureInfo.InvariantCulture) +
-                " " + identity.StartTicks.ToString(System.Globalization.CultureInfo.InvariantCulture) + " " + identity.Token);
-            start.UseShellExecute = false;
-            start.CreateNoWindow = true;
-            start.WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden;
-            start.WorkingDirectory = System.IO.Path.GetDirectoryName(identity.Executable);
+            var start = WatchdogStartInfo(identity.Executable,identity.Pid,identity.StartTicks,identity.Token);
             watchdog = System.Diagnostics.Process.Start(start);
             watchdogStarted = System.DateTime.UtcNow.Ticks;
         }
@@ -946,6 +1097,16 @@ internal sealed class SystemCursorRing : System.IDisposable
         // Asynchronous handshake: no sleeps/WaitForExit on the GUI thread. No system cursor
         // mutation is allowed until this child has validated the parent and published ready.
         return WatchdogReady();
+    }
+
+    // Shell activation preserves the signed accessibility executable's UIAccess
+    // launch policy, including asInvoker. No runas verb or extra elevation.
+    internal static System.Diagnostics.ProcessStartInfo WatchdogStartInfo(string executable,int pid,long ticks,string token)
+    {
+        return new System.Diagnostics.ProcessStartInfo(executable,
+            "--cursor-watchdog " + pid.ToString(System.Globalization.CultureInfo.InvariantCulture) +
+            " " + ticks.ToString(System.Globalization.CultureInfo.InvariantCulture) + " " + token)
+        {UseShellExecute=true,Verb="open",WindowStyle=System.Diagnostics.ProcessWindowStyle.Hidden,WorkingDirectory=System.IO.Path.GetDirectoryName(executable)};
     }
 
     bool WatchdogReady()
@@ -1407,7 +1568,7 @@ internal static class OpenDwellCommandLine
         if(args.Length<2||string.IsNullOrWhiteSpace(args[1]))return false;
         if(args.Length==3)return args[0]=="--preview-circle"&&args[2]=="--game-pointer";
         if(args.Length!=2)return false;
-        foreach(string command in new[]{"--preview","--preview-settings","--preview-games","--preview-active","--preview-horizontal","--preview-circle","--preview-locked"})
+        foreach(string command in new[]{"--preview","--preview-light","--preview-settings-light","--preview-settings","--preview-games","--preview-active","--preview-horizontal","--preview-circle","--preview-locked"})
             if(args[0]==command)return true;
         return false;
     }
@@ -1433,6 +1594,7 @@ internal sealed class OskCursorPresentation
     }
     public void Installed(int percent,int argb,int size,int dwell)
     {hasFrame=true;animated=percent>0;installedCycle=cycle;color=argb;radius=size;duration=dwell;}
+    public bool CanRetain(bool owned,bool modified){return hasFrame&&owned&&modified;}
     public void NewCountdown(){cycle++;}
     public void ForgetFrame(){hasFrame=false;}
     public void Disable(){fallback=true;}
@@ -1441,11 +1603,13 @@ internal sealed class OskCursorPresentation
     public static void SelfTest()
     {
         var state=new OskCursorPresentation();int writes=0;
+        Check(!state.CanRetain(false,false)&&!state.CanRetain(true,true),"A pending cursor with no installed frame must keep the fallback visible.");
         for(int percent=1;percent<=100;percent++){
             Check(state.Observe(true,percent*23)==1,"Visible OSK cursor must permit native presentation.");
             if(state.NeedsInstall(percent,123,15,2300)){state.Installed(percent,123,15,2300);writes++;}
         }
         Check(writes==1,"One OSK countdown must install one animation, not one cursor per percent.");
+        Check(state.CanRetain(true,true)&&!state.CanRetain(true,false)&&!state.CanRetain(false,true),"Only an installed, owned native frame may hide the fallback.");
         Check(state.Observe(false,2400)==0&&state.Observe(false,2500)==0,"Brief OSK cursor changes must retain presentation.");
         Check(state.Observe(true,2550)==1&&!state.NeedsInstall(90,123,15,2300),"Returning standard cursor must not restart animation.");
         state.NewCountdown();

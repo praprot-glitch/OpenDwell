@@ -7,7 +7,7 @@ uninstall Smartbox Dwell Clicker 2, or publish/upload an artifact.
 The installer installs the two app executables and their documentation under
 Program Files, creates Start menu/optional desktop shortcuts, and registers a
 normal Windows uninstaller. Settings and toolbar position are preserved.
-Automatic sign-in startup is not enabled by Setup. Launch after Setup is optional.
+Setup offers sign-in startup and immediate launch. Clear either option if unwanted.
 The installer and application are unsigned; there is no Norton compatibility claim.
 
 ## Build

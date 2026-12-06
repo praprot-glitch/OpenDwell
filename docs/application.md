@@ -1,6 +1,6 @@
 # SignPath Foundation application draft
 
-**Not submitted. Not approved.** Replace every uppercase placeholder with a true value and remove editorial notes before using this text. This is not a representation that the live application form has these exact fields.
+**Historical application draft; provider approval has not been granted.** The initial application has already been submitted and reviewed. Keep correspondence private and use this draft only as supporting material for a future, evidence-based reapplication. Replace every uppercase placeholder with a true value and remove editorial notes before reuse. This is not a representation that the live application form has these exact fields.
 
 The source was first published on 2026-12-05 and is provided on default branch `main` for public review. A successful public source build is linked below. The project is new and has no public binary release, established community reputation, or SignPath approval.
 

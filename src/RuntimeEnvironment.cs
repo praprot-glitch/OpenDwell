@@ -19,6 +19,7 @@ public static class OpenDwellRuntime {
  static readonly Lazy<string> storeDirectory=new Lazy<string>(FindStoreDirectory);
  static string previewDirectory;
  public static string SettingsPath { get { return DataFile("OpenDwell.settings"); } }
+ public static string ThemePath { get { return DataFile("OpenDwell.theme"); } }
  public static string PositionPath { get { return DataFile("OpenDwell.position"); } }
  public static string ErrorLogPath { get { return IsStoreBuild?DataFile("OpenDwell-error.txt"):Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"OpenDwell-error.txt"); } }
  public static string DiagnosticsEnabledPath { get { return IsStoreBuild?DataFile("OpenDwell-diagnostics.enabled"):Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"OpenDwell-diagnostics.enabled"); } }

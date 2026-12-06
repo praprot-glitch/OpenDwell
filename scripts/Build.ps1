@@ -2,11 +2,13 @@
 param(
     [string] $OutputDirectory = 'dist',
     [switch] $UiAccess,
+    [switch] $UiAccessAsInvoker,
     [switch] $Store
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 if ($env:OS -ne 'Windows_NT') { throw 'Build Open Dwell on 64-bit Windows with .NET Framework 4.8.' }
+if ($UiAccessAsInvoker -and (!$UiAccess -or $Store)) { throw 'UiAccessAsInvoker requires a desktop UIAccess build.' }
 $root = Split-Path -Parent $PSScriptRoot
 $version = [IO.File]::ReadAllText((Join-Path $root 'VERSION')).Trim()
 if ($version -notmatch '\A\d{1,5}\.\d{1,5}\.\d{1,5}\z' -or
@@ -46,7 +48,7 @@ function Write-Manifest([string] $Source, [string] $Destination, [bool] $Accessi
 }
 $mainManifest = Join-Path $obj 'OpenDwell.manifest'
 $startupManifest = Join-Path $obj 'OpenDwell-Startup.manifest'
-$mainExecutionLevel = if ($Store) { 'asInvoker' } else { 'requireAdministrator' }
+$mainExecutionLevel = if ($Store -or $UiAccessAsInvoker) { 'asInvoker' } else { 'requireAdministrator' }
 Write-Manifest 'src\OpenDwell.manifest' $mainManifest ([bool]$UiAccess) $mainExecutionLevel
 Write-Manifest 'src\OpenDwell-Startup.manifest' $startupManifest $false 'asInvoker'
 $references = @('System.dll','System.Core.dll','System.Windows.Forms.dll','System.Drawing.dll',
@@ -64,9 +66,10 @@ if ($Store) { $storeArguments += '/define:STORE_BUILD' }
 & $compiler @common @referenceArguments @storeArguments "/win32manifest:$mainManifest" ('/out:' + (Join-Path $out 'OpenDwell.exe')) @sharedSources (Join-Path $root 'src\DwellClicker.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Main application compilation failed.' }
 $launcherDefine = if ($Store) { '/define:STARTUP_LAUNCHER;STORE_BUILD' } else { '/define:STARTUP_LAUNCHER' }
+if ($UiAccessAsInvoker) { $launcherDefine += ';UIACCESS_ASINVOKER' }
 & $compiler @common @referenceArguments $launcherDefine "/win32manifest:$startupManifest" ('/out:' + (Join-Path $out 'OpenDwell-Startup.exe')) @sharedSources (Join-Path $root 'src\StartupLauncher.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Startup launcher compilation failed.' }
-foreach ($file in @('LICENSE.txt','PRIVACY.md','SECURITY.md')) {
+foreach ($file in @('LICENSE.txt','EULA.txt','PRIVACY.md','SECURITY.md')) {
     Copy-Item -LiteralPath (Join-Path $root $file) -Destination (Join-Path $out $file) -Force
 }
 Copy-Item -LiteralPath (Join-Path $root 'packaging\README.md') -Destination (Join-Path $out 'README.md') -Force

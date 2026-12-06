@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.8 — toolbar placement, dwell movement and release preparation
+
+- Vertical corner/side presets, horizontal top/bottom center, and taskbar-aware bottom placement.
+- Dwell-operated toolbar dragging with a saved final position.
+- Dark/White appearance, mouse-operated exit confirmation and late application shutdown handling.
+- Standard-user UIAccess source build and verification, with no forced administrator launch in that variant.
+- Installer startup/launch choices and a free EULA preserving MIT rights.
+- Current SignPath application status and guarded signing preparation; no publicly signed release is claimed.
+
 ## Unreleased — Microsoft Store preparation
 
 - Separate standard-user Store build and experimental UIAccess package candidate; the administrator installer remains the desktop edition.

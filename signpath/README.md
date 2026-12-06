@@ -1,7 +1,9 @@
 # SignPath workflow setup
 
-Status: local preparation only. No SignPath application has been submitted, no
-signing identity is configured, and no workflow has run on GitHub.
+Status: an application has been submitted, but SignPath Foundation approval has
+not been granted. No Foundation signing identity is configured and no signed
+Foundation release is available. The changes here remain local preparation;
+provider correspondence is private.
 
 The artifact configuration signs exactly `OpenDwell.exe` and
 `OpenDwell-Startup.exe`, built by the workflow from this repository. Both must
@@ -38,12 +40,13 @@ The `zip-file` root matches the archive created by `actions/upload-artifact` v4.
 6. Store the API token as the GitHub **environment secret** `SIGNPATH_API_TOKEN`.
    Use a submitter identity scoped to the project's policy. Do not commit the
    token, paste it into application documents, or add it to ordinary CI jobs.
-7. Test the unsigned `Build and verify` workflow. It builds both administrator
-   and UIAccess variants, tests private/pure logic without launching the GUI,
+7. Test the unsigned `Build and verify` workflow. It builds administrator,
+   elevated UIAccess, standard-user UIAccess and Store variants, and tests private/pure logic without launching the GUI,
    and verifies the metadata and manifests. Unsigned UIAccess binaries are
    review artifacts and are not an installable release.
 8. Manually run `Request SignPath signing` from the default branch. It checks out
-   the exact workflow commit, builds the UIAccess variant on a GitHub-hosted
+   the exact workflow commit, builds the standard-user UIAccess variant with
+   `-UiAccess -UiAccessAsInvoker` on a GitHub-hosted
    Windows runner, checks it, uploads the unsigned input for origin verification,
    requests signing, and waits for approval. Approve only a reviewed commit.
 9. After signing, the workflow verifies both executable signatures, the expected
@@ -76,6 +79,10 @@ upstream changes and update these pins deliberately when maintaining the project
 - [Artifact configuration reference](https://docs.signpath.io/artifact-configuration/reference)
 - [SignPath Foundation conditions](https://signpath.org/terms)
 
-Foundation review and GitHub-hosted execution have not been performed by this
-local preparation. Signing and UIAccess do not guarantee compatibility with
+Foundation approval and a successful hosted signing run are still required.
+The configured artifact currently covers the main EXE and startup launcher;
+installer/uninstaller signing needs the provider's approved release pipeline
+before it can be claimed as supported. A locally trusted certificate and its
+trust-import installer are separate artifacts and are not Foundation-signed
+release inputs. Signing and UIAccess do not guarantee compatibility with
 Norton or every game, or prevent future security/reputation scans.

@@ -9,7 +9,8 @@ Install
 Open OpenDwell-Setup-<version>.exe and review the installer information.
 Installation requires ordinary Windows administrator consent. The default
 location is Program Files\Open Dwell. A Start menu entry is created; a desktop
-shortcut can be selected. Launch after installation is optional and unchecked.
+shortcut can be selected. Setup offers immediate launch and startup after Windows
+sign-in; review and clear either option if unwanted.
 
 This release and installer are unsigned. Windows and antivirus programs may
 display publisher or reputation warnings. A trusted signature/UIAccess release
@@ -23,7 +24,7 @@ launching this installed copy, because the app allows only one active instance.
 
 Saved preferences and toolbar position remain in the current user's LocalAppData
 OpenDwell.settings and OpenDwell.position files. The installer does not reset them.
-Start after Windows sign-in is optional inside Settings and is not enabled by Setup.
+Start after Windows sign-in is optional in Setup and inside Settings.
 If an older copy already had automatic startup enabled, turn that option OFF in
 the older copy before enabling it in the installed copy.
 

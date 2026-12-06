@@ -5,13 +5,18 @@ class StartupLauncher {
   try{using(var existing=Mutex.OpenExisting(name,MutexRights.Synchronize)){return;}}catch(WaitHandleCannotBeOpenedException){}catch(UnauthorizedAccessException){return;}
   string path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"OpenDwell.exe");
   if(!File.Exists(path)){MessageBox.Show("OpenDwell.exe must be in the same folder as this launcher.","Open Dwell");return;}
-  try{
-#if STORE_BUILD
-   Process.Start(new ProcessStartInfo(path){UseShellExecute=false,WorkingDirectory=AppDomain.CurrentDomain.BaseDirectory});
-#else
-   Process.Start(new ProcessStartInfo(path){UseShellExecute=true,Verb="runas",WorkingDirectory=AppDomain.CurrentDomain.BaseDirectory});
-#endif
-  }
+  try{Process.Start(CreateStartInfo(path,AppDomain.CurrentDomain.BaseDirectory));}
   catch(System.ComponentModel.Win32Exception e){if(e.NativeErrorCode!=1223)MessageBox.Show(e.Message,"Open Dwell");}
+ }
+ // Keep desktop UIAccess activation with the shell, without forcing elevation
+ // in the explicitly selected standard-user test variant.
+ public static ProcessStartInfo CreateStartInfo(string path,string directory){
+#if STORE_BUILD
+   return new ProcessStartInfo(path){UseShellExecute=false,WorkingDirectory=directory};
+#elif UIACCESS_ASINVOKER
+   return new ProcessStartInfo(path){UseShellExecute=true,Verb="open",WorkingDirectory=directory};
+#else
+   return new ProcessStartInfo(path){UseShellExecute=true,Verb="runas",WorkingDirectory=directory};
+#endif
  }
 }

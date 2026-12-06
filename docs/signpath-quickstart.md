@@ -2,6 +2,11 @@
 
 This checklist is for the project owner. The public repository [praprot-glitch/OpenDwell](https://github.com/praprot-glitch/OpenDwell) is owned by [@praprot-glitch](https://github.com/praprot-glitch), with source provided for public review. This package does not configure a SignPath signing account or establish provider approval. Keep application correspondence private.
 
+The initial application has already been submitted and reviewed, without
+Foundation approval. A follow-up eligibility inquiry is pending. Reapplication
+should describe material new public adoption or independent recognition;
+technical build readiness alone does not establish that requirement.
+
 SignPath Foundation provides free signing for eligible open-source projects, subject to its review. Its [conditions](https://signpath.org/terms) require maintained, released, documented OSS and evaluate the reputation of executable projects. A newly published personal project may not be accepted. Review the current conditions before proceeding.
 
 ## 1. Complete the local project

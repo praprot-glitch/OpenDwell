@@ -3,22 +3,26 @@ param(
     [Parameter(Mandatory)][string] $Path,
     [switch] $RequireSigned,
     [switch] $RequireUIAccess,
+    [switch] $ExpectUnelevatedUiAccess,
     [switch] $Store,
     [string] $ExpectedSignerSubject
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+if ($ExpectUnelevatedUiAccess -and (!$RequireUIAccess -or $Store)) {
+    throw 'ExpectUnelevatedUiAccess requires a desktop UIAccess release.'
+}
 $root = Split-Path -Parent $PSScriptRoot
 $version = [IO.File]::ReadAllText((Join-Path $root 'VERSION')).Trim() + '.0'
 $folder = (Resolve-Path -LiteralPath $Path).Path
 if ($RequireSigned -and [string]::IsNullOrWhiteSpace($ExpectedSignerSubject)) {
     throw 'Signed release verification requires ExpectedSignerSubject from the approved SignPath certificate.'
 }
-$expectedFiles = @('OpenDwell.exe','OpenDwell-Startup.exe','LICENSE.txt','README.md','PRIVACY.md','CODE_SIGNING.md','INSTALLATION.md','SECURITY.md','RELEASE_CHECKLIST.md')
+$expectedFiles = @('OpenDwell.exe','OpenDwell-Startup.exe','LICENSE.txt','EULA.txt','README.md','PRIVACY.md','CODE_SIGNING.md','INSTALLATION.md','SECURITY.md','RELEASE_CHECKLIST.md')
 $actualFiles = @(Get-ChildItem -LiteralPath $folder -File)
 if (@(Get-ChildItem -LiteralPath $folder -Directory).Count -gt 0 -or
     @(Compare-Object ($expectedFiles | Sort-Object) ($actualFiles.Name | Sort-Object)).Count -gt 0) {
-    throw 'Release must contain exactly the two executables and the seven documented text files.'
+    throw 'Release must contain exactly the two executables and the eight documented text files, including EULA.txt.'
 }
 foreach ($name in @('OpenDwell.exe','OpenDwell-Startup.exe')) {
     $file = Get-Item -LiteralPath (Join-Path $folder $name)
@@ -34,7 +38,7 @@ foreach ($name in @('OpenDwell.exe','OpenDwell-Startup.exe')) {
     if ($executionMatches.Count -ne 1) { throw "Expected one embedded execution manifest in $name." }
     $execution = $executionMatches[0].Value
     $expectedAccess = if ($name -eq 'OpenDwell.exe' -and $RequireUIAccess) { 'true' } else { 'false' }
-    $expectedLevel = if ($name -eq 'OpenDwell.exe' -and !$Store) { 'requireAdministrator' } else { 'asInvoker' }
+    $expectedLevel = if ($name -eq 'OpenDwell.exe' -and !$Store -and !$ExpectUnelevatedUiAccess) { 'requireAdministrator' } else { 'asInvoker' }
     if ($execution -notmatch ('\buiAccess="' + $expectedAccess + '"') -or
         $execution -notmatch ('\blevel="' + $expectedLevel + '"')) {
         throw "Unexpected execution level/UIAccess in $name."
@@ -69,5 +73,5 @@ foreach ($name in @('OpenDwell.exe','OpenDwell-Startup.exe')) {
         throw "Expected an unsigned source-build artifact in $name."
     }
     [pscustomobject]@{File=$name;Product=$info.ProductName;Version=$info.FileVersion;
-        UIAccess=$expectedAccess;Store=[bool]$Store;Signature=$signature.Status.ToString();SHA256=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash}
+        UIAccess=$expectedAccess;ExecutionLevel=$expectedLevel;Store=[bool]$Store;Signature=$signature.Status.ToString();SHA256=(Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash}
 }
